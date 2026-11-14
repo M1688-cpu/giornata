@@ -397,9 +397,8 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
           _Row(
             title: '启动动画',
             note: '没有开场时播放',
-            trailing: Switch.adaptive(
+            trailing: DaySwitch(
               value: s.launchAnimationEnabled,
-              activeTrackColor: c.accent,
               onChanged: (v) => s.launchAnimationEnabled = v,
             ),
           ),
@@ -407,8 +406,8 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
           _Row(
             title: '预览',
             trailing: Wrap(spacing: 8, children: [
-              DayButton(label: '重播开场', quiet: true, onPressed: widget.onReplayIntro),
-              DayButton(label: '启动动画', quiet: true, onPressed: widget.onPreviewLaunch),
+              DayButton(label: '重播开场', glass: true, onPressed: widget.onReplayIntro),
+              DayButton(label: '启动动画', glass: true, onPressed: widget.onPreviewLaunch),
             ]),
           ),
         ]),
@@ -422,7 +421,7 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
             note: '复制进画库 · 离线可看',
             trailing: Wrap(spacing: 8, children: [
               DayButton(label: '选择文件夹…', onPressed: importBusy ? null : pickFolder),
-              DayButton(label: '选择图片…', quiet: true, onPressed: importBusy ? null : pickFiles),
+              DayButton(label: '选择图片…', glass: true, onPressed: importBusy ? null : pickFiles),
             ]),
             below: job == null ? null : ListenableBuilder(listenable: job, builder: (context, _) => _JobView(job: job)),
           ),

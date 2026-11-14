@@ -30,7 +30,8 @@ class PaneScope extends InheritedNotifier<PaneLayoutController> {
       context.dependOnInheritedWidgetOfExactType<PaneScope>()!.notifier!;
 }
 
-/// 32 pt capsule button: primary (dark) or quiet (s2).
+/// 32 pt capsule button: primary (dark), quiet (s2) or glass (system glass,
+/// secondary buttons on the settings page, settings plan §6.3).
 class DayButton extends StatefulWidget {
   const DayButton({
     super.key,
@@ -38,6 +39,7 @@ class DayButton extends StatefulWidget {
     this.icon,
     this.onPressed,
     this.quiet = false,
+    this.glass = false,
     this.tooltip,
   });
 
@@ -45,6 +47,9 @@ class DayButton extends StatefulWidget {
   final DIcon? icon;
   final VoidCallback? onPressed;
   final bool quiet;
+
+  /// Secondary button on system glass (implies quiet text colours).
+  final bool glass;
   final String? tooltip;
 
   @override
@@ -58,8 +63,19 @@ class _DayButtonState extends State<DayButton> {
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
     final enabled = widget.onPressed != null;
-    final bg = widget.quiet ? c.s2 : c.button;
-    final fg = widget.quiet ? c.t1 : c.onButton;
+    final quiet = widget.quiet || widget.glass;
+    final bg = quiet ? c.s2 : c.button;
+    final fg = quiet ? c.t1 : c.onButton;
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.icon != null) ...[
+          DayIcon(widget.icon!, size: 16, color: fg),
+          const SizedBox(width: 8),
+        ],
+        Text(widget.label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: fg)),
+      ],
+    );
     Widget w = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
       onEnter: (_) => setState(() => _hover = true),
@@ -69,26 +85,23 @@ class _DayButtonState extends State<DayButton> {
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 120),
           opacity: !enabled ? 0.4 : (_hover ? 0.86 : 1),
-          child: Container(
-            height: DayArtShapes.controlHeight,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: ShapeDecoration(
-              color: bg,
-              shape: DayArtShapes.control(
-                  side: widget.quiet ? BorderSide(color: c.line) : BorderSide.none),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.icon != null) ...[
-                  DayIcon(widget.icon!, size: 16, color: fg),
-                  const SizedBox(width: 8),
-                ],
-                Text(widget.label,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: fg)),
-              ],
-            ),
-          ),
+          child: widget.glass
+              ? NativeGlass(
+                  child: Container(
+                    height: DayArtShapes.controlHeight,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: content,
+                  ),
+                )
+              : Container(
+                  height: DayArtShapes.controlHeight,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: ShapeDecoration(
+                    color: bg,
+                    shape: DayArtShapes.control(side: quiet ? BorderSide(color: c.line) : BorderSide.none),
+                  ),
+                  child: content,
+                ),
         ),
       ),
     );
@@ -515,7 +528,8 @@ class _DayPopUpButtonState extends State<DayPopUpButton> {
   }
 }
 
-/// Segmented control: an s2 capsule track, the selected segment raised on s1.
+/// Segmented control: a system glass track (settings plan §6.3), the
+/// selected segment raised on s1 (light) or a white 16 % pill (dark).
 class DaySegmented<T> extends StatelessWidget {
   const DaySegmented({super.key, required this.segments, required this.selected, required this.onChanged});
   final List<(T, String)> segments;
@@ -525,37 +539,123 @@ class DaySegmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
-    return Container(
-      height: DayArtShapes.controlHeight,
-      padding: const EdgeInsets.all(2),
-      decoration: ShapeDecoration(color: c.s2, shape: DayArtShapes.control()),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (final (value, label) in segments)
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: () => onChanged(value),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: ShapeDecoration(
-                  color: value == selected ? c.s1 : Colors.transparent,
-                  shape: DayArtShapes.control(),
-                  shadows: value == selected
-                      ? const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 2)]
-                      : const [],
+    final dark = c.brightness == Brightness.dark;
+    final selectedFill = dark ? const Color(0x29FFFFFF) : c.s1;
+    final selectedShadow = dark
+        ? const [BoxShadow(color: Color(0x24FFFFFF), offset: Offset(0, -0.5), spreadRadius: -0.5)]
+        : const [
+            BoxShadow(color: Color(0x1A000000), offset: Offset(0, 1), blurRadius: 2),
+            BoxShadow(color: Color(0x0F000000), spreadRadius: 0.5),
+          ];
+    return NativeGlass(
+      child: Container(
+        height: DayArtShapes.controlHeight,
+        padding: const EdgeInsets.all(2),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (value, label) in segments)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: () => onChanged(value),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    color: value == selected ? selectedFill : Colors.transparent,
+                    shape: DayArtShapes.control(),
+                    shadows: value == selected ? selectedShadow : const [],
+                  ),
+                  child: Text(label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: value == selected ? FontWeight.w500 : FontWeight.w400,
+                        color: value == selected ? c.t1 : c.t2,
+                      )),
                 ),
-                child: Text(label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: value == selected ? FontWeight.w500 : FontWeight.w400,
-                      color: value == selected ? c.t1 : c.t2,
-                    )),
               ),
             ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// On/off switch drawn at the system NSSwitch size (54 × 24 pt, measured on
+/// macOS 27.2) with the theme accent as the "on" track — NSSwitch can only
+/// take the system accent (settings plan §7.3, default D5).
+class DaySwitch extends StatefulWidget {
+  const DaySwitch({super.key, required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  static const size = Size(54, 24);
+
+  @override
+  State<DaySwitch> createState() => _DaySwitchState();
+}
+
+class _DaySwitchState extends State<DaySwitch> {
+  bool _down = false;
+
+  static const _inset = 2.0;
+  static const _knob = Size(28, 20);
+  static const _stretch = 6.0; // the knob widens while pressed
+  static const _duration = Duration(milliseconds: 160);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    final on = widget.value;
+    final enabled = widget.onChanged != null;
+    final knobW = _knob.width + (_down ? _stretch : 0);
+    final left = on ? DaySwitch.size.width - _inset - knobW : _inset;
+    return Semantics(
+      toggled: on,
+      enabled: enabled,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: GestureDetector(
+          onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+          onTapCancel: () => setState(() => _down = false),
+          onTapUp: (_) => setState(() => _down = false),
+          onTap: enabled ? () => widget.onChanged!(!on) : null,
+          child: AnimatedOpacity(
+            duration: _duration,
+            opacity: enabled ? 1 : 0.4,
+            child: AnimatedContainer(
+              duration: _duration,
+              curve: Curves.easeOutCubic,
+              width: DaySwitch.size.width,
+              height: DaySwitch.size.height,
+              decoration: ShapeDecoration(
+                color: on ? c.accent : c.s2,
+                shape: DayArtShapes.control(side: BorderSide(color: c.line, width: 0.5)),
+              ),
+              child: Stack(children: [
+                AnimatedPositioned(
+                  duration: _duration,
+                  curve: Curves.easeOutCubic,
+                  left: left,
+                  top: _inset,
+                  width: knobW,
+                  height: _knob.height,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: const Color(0xFFFFFFFF),
+                      shape: DayArtShapes.control(),
+                      shadows: const [
+                        BoxShadow(color: Color(0x33000000), offset: Offset(0, 1), blurRadius: 2),
+                        BoxShadow(color: Color(0x0F000000), spreadRadius: 0.5),
+                      ],
+                    ),
+                  ),
+                ),
+              ]),
+            ),
           ),
-      ]),
+        ),
+      ),
     );
   }
 }
