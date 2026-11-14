@@ -27,11 +27,12 @@ void main() {
   testWidgets('settings page holds the import card and scrolls to anchors', (tester) async {
     final s = await testState();
     s.go(Section.settings);
-    await pumpScoped(tester, s, SettingsPage(onReplayIntro: () {}));
+    // Short window so the import row starts below the fold.
+    await pumpScoped(tester, s, SettingsPage(onReplayIntro: () {}), size: const Size(1032, 520));
 
     expect(find.text('设置'), findsOneWidget); // page title
     expect(find.text('选择文件夹…'), findsOneWidget);
-    expect(find.text('选择图片文件…'), findsOneWidget);
+    expect(find.text('选择图片…'), findsOneWidget);
 
     double top(String text) => tester.getTopLeft(find.text(text).first).dy;
 
@@ -41,12 +42,12 @@ void main() {
     await tester.pumpAndSettle();
     final after = top('选择文件夹…');
     expect(after, lessThan(before));
-    expect(after, inInclusiveRange(0, 800));
+    expect(after, inInclusiveRange(0, 520));
 
     // ⌘,: back to 每日一画 (the 开场 control).
     SettingsPage.reveal(SettingsAnchor.intro);
     await tester.pumpAndSettle();
-    expect(top('首次启动'), inInclusiveRange(0, 800));
+    expect(top('首次启动'), inInclusiveRange(0, 520));
   });
 
   test('open() goes to settings', () async {

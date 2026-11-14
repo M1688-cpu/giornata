@@ -71,7 +71,7 @@ class _SidebarState extends State<Sidebar> {
               child: DayTextField(
                 controller: _search,
                 focusNode: widget.searchFocus,
-                hint: '搜索标题或画家',
+                hint: '搜索',
                 prefix: DayIcon(DIcon.search, size: 16, color: c.t3),
                 suffix: Text('⌘K', style: DayArtType.monoStyle(11, c.t3)),
                 onChanged: s.setSearch,

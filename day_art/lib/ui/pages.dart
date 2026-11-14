@@ -47,23 +47,94 @@ class _PageFrame extends StatelessWidget {
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({super.key, required this.title, this.tag, required this.children});
+/// Group heading above a rows card (settings plan §6, D1).
+class _Group extends StatelessWidget {
+  const _Group({super.key, required this.title, required this.child, this.first = false});
   final String title;
-  final String? tag;
-  final List<Widget> children;
+  final Widget child;
+  final bool first;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: DayCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SectionHeading(title, tag: tag),
-            ...children,
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: EdgeInsets.fromLTRB(4, first ? 0 : 24, 4, 8),
+        child: Text(title, style: TextStyle(fontSize: 13, height: 20 / 13, color: c.t2)),
+      ),
+      child,
+    ]);
+  }
 }
+
+/// Rounded card of rows separated by hairlines.
+class _Rows extends StatelessWidget {
+  const _Rows({required this.children, this.padding = const EdgeInsets.symmetric(horizontal: 20)});
+  final List<Widget> children;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    return Container(
+      padding: padding,
+      decoration: ShapeDecoration(color: c.s1, shape: DayArtShapes.container(side: BorderSide(color: c.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, row) in children.indexed) ...[
+          if (i > 0) Divider(height: 1, thickness: 1, color: c.line),
+          row,
+        ],
+      ]),
+    );
+  }
+}
+
+/// One settings row: name and a one-line note on the left, control on the
+/// right, optional content below (import progress, custom rotation).
+class _Row extends StatelessWidget {
+  const _Row({required this.title, this.note, this.noteWidget, this.trailing, this.below});
+  final String title;
+  final String? note;
+  final Widget? noteWidget;
+  final Widget? trailing;
+  final Widget? below;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: TextStyle(fontSize: 13, height: 20 / 13, color: c.t1)),
+                if (note != null)
+                  Text(note!, style: TextStyle(fontSize: 12, height: 16 / 12, color: c.t3)),
+                ?noteWidget,
+              ]),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+          ]),
+          if (below != null) ...[const SizedBox(height: 12), below!],
+        ]),
+      ),
+    );
+  }
+}
+
+/// 「即将提供」 in place of a control that does not exist yet (§6.3).
+class _Soon extends StatelessWidget {
+  const _Soon();
+  @override
+  Widget build(BuildContext context) =>
+      Text('即将提供', style: TextStyle(fontSize: 12, color: DayArtColors.of(context).t3));
+}
+
+/// `/Users/<name>/…` → `~/…` (§6.1).
+String abbreviateHome(String path) => path.replaceFirst(RegExp(r'^/Users/[^/]+'), '~');
 
 // ---- Import (settings › 导入与导出) ----------------------------------------
 
@@ -291,122 +362,113 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = DayArtColors.of(context);
-    final body = TextStyle(fontSize: 13, height: 20 / 13, color: c.t2);
     final imports = s.artworks.where((a) => a.isUserImport).length;
     final job = this.job;
 
     return _PageFrame(title: '设置', children: [
-      _Panel(title: '外观', children: [
-        Wrap(spacing: 12, runSpacing: 12, children: [
-          for (final p in DayArtPalette.values) _PaletteSwatch(palette: p, selected: s.palette == p, onTap: () => s.palette = p),
+      _Group(
+        first: true,
+        title: '外观',
+        child: _Rows(padding: const EdgeInsets.all(20), children: [
+          Wrap(spacing: 12, runSpacing: 12, children: [
+            for (final p in DayArtPalette.values)
+              _PaletteSwatch(palette: p, selected: s.palette == p, onTap: () => s.palette = p),
+          ]),
         ]),
-      ]),
-      _Panel(key: _anchors[SettingsAnchor.intro], title: '开场与每日一画', children: [
-        _IntroSettings(onReplayIntro: widget.onReplayIntro, onPreviewLaunch: widget.onPreviewLaunch),
-        const SizedBox(height: 20),
-        Divider(height: 1, color: c.line),
-        const SizedBox(height: 20),
-        const _RotationSettings(),
-      ]),
-      _Panel(key: _anchors[SettingsAnchor.import], title: '导入作品', tag: '复制进 App 管理', children: [
-        Text('导入时会复制原图并生成缩略图与阅读图。之后移动或删除原文件不影响画库，离线也能看。', style: body),
-        const SizedBox(height: 16),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          DayButton(label: '选择文件夹…', icon: DIcon.folder, onPressed: importBusy ? null : pickFolder),
-          DayButton(label: '选择图片文件…', icon: DIcon.image, quiet: true, onPressed: importBusy ? null : pickFiles),
-          const DayButton(label: '从照片导入', quiet: true, tooltip: '即将提供：系统照片选择器（PHPicker）'),
+      ),
+      _Group(
+        key: _anchors[SettingsAnchor.intro],
+        title: '每日一画',
+        child: _Rows(children: [
+          _Row(
+            title: '开场',
+            note: introModeNote(s.introMode),
+            trailing: DaySegmented<IntroMode>(
+              segments: const [
+                (IntroMode.firstLaunch, '首次启动'),
+                (IntroMode.everyLaunch, '每次启动'),
+                (IntroMode.off, '关闭'),
+              ],
+              selected: s.introMode,
+              onChanged: (m) => s.introMode = m,
+            ),
+          ),
+          _Row(
+            title: '启动动画',
+            note: '没有开场时播放',
+            trailing: Switch.adaptive(
+              value: s.launchAnimationEnabled,
+              activeTrackColor: c.accent,
+              onChanged: (v) => s.launchAnimationEnabled = v,
+            ),
+          ),
+          const _RotationRow(),
+          _Row(
+            title: '预览',
+            trailing: Wrap(spacing: 8, children: [
+              DayButton(label: '重播开场', quiet: true, onPressed: widget.onReplayIntro),
+              DayButton(label: '启动动画', quiet: true, onPressed: widget.onPreviewLaunch),
+            ]),
+          ),
         ]),
-        if (job != null) ...[
-          const SizedBox(height: 20),
-          ListenableBuilder(listenable: job, builder: (context, _) => _JobView(job: job)),
-        ],
-      ]),
-      _Panel(title: '备份', tag: '即将提供', children: [
-        Text('收藏、笔记与历史的 JSON 导出与导入（指南 §5.1、阶段 C）。', style: TextStyle(fontSize: 13, color: c.t3)),
-      ]),
-      _Panel(title: '本机内容', children: [
-        Text('内置样本 ${s.artworks.length - imports} 幅 · 导入作品 $imports 幅', style: body),
-        const SizedBox(height: 4),
-        Text('数据目录占用 ${_bytes == null ? '计算中…' : formatBytes(_bytes!)}', style: body),
-        const SizedBox(height: 4),
-        SelectableText(s.dataDir, style: DayArtType.monoStyle(11, c.t3)),
-      ]),
-      _Panel(title: '官方样本库', tag: '即将提供', children: [
-        Text('从官方清单下载更多作品（缩略图与阅读图）。下载可断点续传、逐个文件校验，失败时保留旧内容。', style: body),
-        const SizedBox(height: 12),
-        const DayButton(label: '下载官方样本库', quiet: true, icon: DIcon.exp),
-      ]),
-      _Panel(title: '用 AI 整理', tag: '即将提供', children: [
-        Text('使用你自己的 AI 服务（OpenAI 兼容 / Anthropic / 自定义）为导入的作品起草题名与介绍。'
-            '密钥只存系统钥匙串；每次发送图片前都会确认；结果标为「AI 草稿」，确认后才生效。', style: body),
-        const SizedBox(height: 12),
-        const DayButton(label: '配置 AI 服务', quiet: true, icon: DIcon.sparkle),
-      ]),
+      ),
+      _Group(
+        key: _anchors[SettingsAnchor.import],
+        title: '导入与导出',
+        child: _Rows(children: [
+          _Row(
+            title: '导入作品',
+            note: '复制进画库 · 离线可看',
+            trailing: Wrap(spacing: 8, children: [
+              DayButton(label: '选择文件夹…', onPressed: importBusy ? null : pickFolder),
+              DayButton(label: '选择图片…', quiet: true, onPressed: importBusy ? null : pickFiles),
+            ]),
+            below: job == null ? null : ListenableBuilder(listenable: job, builder: (context, _) => _JobView(job: job)),
+          ),
+          const _Row(title: '从照片导入', trailing: _Soon()),
+          const _Row(title: '备份', note: '收藏、笔记与历史', trailing: _Soon()),
+        ]),
+      ),
+      _Group(
+        title: '存储',
+        child: _Rows(children: [
+          _Row(
+            title: '本机内容',
+            note: '内置 ${s.artworks.length - imports} 幅 · 导入 $imports 幅',
+            trailing: Text(_bytes == null ? '计算中…' : formatBytes(_bytes!), style: DayArtType.monoStyle(12, c.t2)),
+          ),
+          _Row(
+            title: '数据目录',
+            noteWidget: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: SelectableText(abbreviateHome(s.dataDir), style: DayArtType.monoStyle(11, c.t3)),
+            ),
+          ),
+          const _Row(title: '官方样本库', note: '断点续传 · 逐个校验', trailing: _Soon()),
+          const _Row(title: 'AI 整理', note: '自备服务 · 起草题名与介绍', trailing: _Soon()),
+        ]),
+      ),
     ]);
   }
 }
 
-/// Intro mode, launch animation (intro plan §2.1).
-class _IntroSettings extends StatelessWidget {
-  const _IntroSettings({required this.onReplayIntro, required this.onPreviewLaunch});
-  final VoidCallback onReplayIntro;
-  final VoidCallback? onPreviewLaunch;
+/// Note under 开场 (§6.1).
+String introModeNote(IntroMode m) => switch (m) {
+      IntroMode.firstLaunch => '每幅新画播放一次',
+      IntroMode.everyLaunch => '每次打开都播放',
+      IntroMode.off => '不播放开场',
+    };
 
-  static String describe(IntroMode m) => switch (m) {
-        IntroMode.firstLaunch => '每换一幅新画，第一次打开时播放',
-        IntroMode.everyLaunch => '每次打开 Day Art 都播放',
-        IntroMode.off => '不播放开场',
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    final c = DayArtColors.of(context);
-    final label = TextStyle(fontSize: 13, height: 20 / 13, color: c.t1);
-    final hint = TextStyle(fontSize: 12, height: 16 / 12, color: c.t3);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(child: Text('开场', style: label)),
-        DaySegmented<IntroMode>(
-          segments: const [
-            (IntroMode.firstLaunch, '首次启动'),
-            (IntroMode.everyLaunch, '每次启动'),
-            (IntroMode.off, '关闭'),
-          ],
-          selected: s.introMode,
-          onChanged: (m) => s.introMode = m,
-        ),
-      ]),
-      const SizedBox(height: 4),
-      Text(describe(s.introMode), style: hint),
-      const SizedBox(height: 16),
-      Row(children: [
-        Expanded(child: Text('没有开场时播放启动动画', style: label)),
-        Switch.adaptive(
-          value: s.launchAnimationEnabled,
-          activeTrackColor: c.accent,
-          onChanged: (v) => s.launchAnimationEnabled = v,
-        ),
-      ]),
-      const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        DayButton(label: '重播开场', quiet: true, icon: DIcon.sun, onPressed: onReplayIntro),
-        DayButton(label: '预览启动动画', quiet: true, icon: DIcon.sparkle, onPressed: onPreviewLaunch),
-      ]),
-    ]);
-  }
-}
-
-/// Rotation frequency (intro plan §3.1): presets short to long, then 自定义
-/// (hours ∈ {1, 2, 3, 4, 6, 8, 12} or 1–30 days).
-class _RotationSettings extends StatefulWidget {
-  const _RotationSettings();
+/// Rotation frequency (intro plan §3.1; settings plan §6.2): presets short
+/// to long, then 自定义 (hours ∈ {1, 2, 3, 4, 6, 8, 12} or 1–30 days).
+class _RotationRow extends StatefulWidget {
+  const _RotationRow();
 
   @override
-  State<_RotationSettings> createState() => _RotationSettingsState();
+  State<_RotationRow> createState() => _RotationRowState();
 }
 
-class _RotationSettingsState extends State<_RotationSettings> {
+class _RotationRowState extends State<_RotationRow> {
   bool _customOpen = false;
 
   static int _step(RotationSetting r, int dir) {
@@ -415,66 +477,60 @@ class _RotationSettingsState extends State<_RotationSettings> {
     return v[(v.indexOf(r.value) + dir).clamp(0, v.length - 1)];
   }
 
-  /// 「当前这幅 11月13日 15:00 起 · 下一幅 18:00」 (§3.1).
-  static String describe(AppState s) {
-    final r = s.rotation;
-    final since = s.currentRunStart;
-    final next = s.nextSlotStart;
-    final hourly = r.unit == RotationUnit.hour;
-    final parts = <String>[
-      if (hourly) '一天 ${24 ~/ r.value} 幅',
-      if (since != null) '当前这幅 ${hourly ? formatSlotTime(since) : '${since.month}月${since.day}日'} 起',
-      '下一幅 ${hourly ? (Rotation.dateOf(next) == s.today ? formatClock(next) : formatSlotTime(next)) : formatDayLabel(next)}',
-    ];
-    return parts.join(' · ');
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = DayArtColors.of(context);
     final r = s.rotation;
     final preset = rotationPresets.where((p) => p.matches(r)).firstOrNull;
     final showCustom = _customOpen || preset == null;
-    final label = TextStyle(fontSize: 13, height: 20 / 13, color: c.t1);
 
     void set(RotationUnit unit, int value) => s.setRotation(unit, value);
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('换画频率', style: label),
-      const SizedBox(height: 8),
-      Wrap(spacing: 4, runSpacing: 4, children: [
-        for (final p in rotationPresets)
-          DayChip(
-            label: p.label,
-            selected: p == preset,
-            onTap: () {
-              setState(() => _customOpen = false);
-              set(p.unit, p.value);
-            },
-          ),
-        DayChip(label: '自定义', selected: preset == null, onTap: () => setState(() => _customOpen = true)),
-      ]),
-      if (showCustom) ...[
-        const SizedBox(height: 12),
-        Row(children: [
-          DaySegmented<RotationUnit>(
-            segments: const [(RotationUnit.hour, '小时'), (RotationUnit.day, '天')],
-            selected: r.unit,
-            onChanged: (u) => set(u, r.value),
-          ),
-          const SizedBox(width: 12),
-          _Stepper(
-            label: '每 ${r.value} ${r.unit == RotationUnit.hour ? '小时' : '天'}',
-            onMinus: _step(r, -1) == r.value ? null : () => set(r.unit, _step(r, -1)),
-            onPlus: _step(r, 1) == r.value ? null : () => set(r.unit, _step(r, 1)),
-          ),
+    return _Row(
+      title: '换画频率',
+      note: rotationNote(s),
+      below: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 4, runSpacing: 4, children: [
+          for (final p in rotationPresets)
+            DayChip(
+              label: p.label,
+              selected: p == preset,
+              onTap: () {
+                setState(() => _customOpen = false);
+                set(p.unit, p.value);
+              },
+            ),
+          DayChip(label: '自定义', selected: preset == null, onTap: () => setState(() => _customOpen = true)),
         ]),
-      ],
-      const SizedBox(height: 8),
-      Text(describe(s), style: TextStyle(fontSize: 12, height: 16 / 12, color: c.t3)),
-    ]);
+        if (showCustom) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            DaySegmented<RotationUnit>(
+              segments: const [(RotationUnit.hour, '小时'), (RotationUnit.day, '天')],
+              selected: r.unit,
+              onChanged: (u) => set(u, r.value),
+            ),
+            const SizedBox(width: 12),
+            _Stepper(
+              label: '每 ${r.value} ${r.unit == RotationUnit.hour ? '小时' : '天'}',
+              onMinus: _step(r, -1) == r.value ? null : () => set(r.unit, _step(r, -1)),
+              onPlus: _step(r, 1) == r.value ? null : () => set(r.unit, _step(r, 1)),
+            ),
+          ]),
+        ],
+      ]),
+    );
   }
+}
+
+/// 「下一幅 18:00」 (§6.1; the 「当前这幅…起」 part is gone).
+String rotationNote(AppState s) {
+  final next = s.nextSlotStart;
+  final hourly = s.rotation.unit == RotationUnit.hour;
+  final when = hourly
+      ? (Rotation.dateOf(next) == s.today ? formatClock(next) : formatSlotTime(next))
+      : formatDayLabel(next);
+  return '下一幅 $when';
 }
 
 /// − value + in one s2 capsule.
