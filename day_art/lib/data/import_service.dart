@@ -1,0 +1,344 @@
+// Import into the library by copying (plan §7.1, decided 2026-11-12).
+//
+// 1. Walk the folder (skip hidden files, packages and system folders).
+// 2. Filter by extension, then confirm the real format from the file header.
+// 3. SHA-256; skip anything already in the library ("重复").
+// 4. Generate thumbnail + reading image (ImageIO on macOS: HEIC, TIFF, EXIF
+//    orientation); short edge < 400 px counts as "过小" and is skipped
+//    unless the user adds it from the result page.
+// 5. Copy the original, write the database row (source_kind user_import).
+//
+// Every file is staged in imports/.staging/<id> and renamed into place only
+// when complete, so cancelling never leaves partial files.
+
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import '../platform/mac_window.dart';
+import 'app_state.dart';
+import 'models.dart';
+
+const importExtensions = {
+  'jpg',
+  'jpeg',
+  'png',
+  'heic',
+  'heif',
+  'webp',
+  'tif',
+  'tiff',
+};
+const minShortEdge = 400;
+
+enum ImportOutcome { imported, duplicate, tooSmall, failed }
+
+class ImportItem {
+  ImportItem(this.path, this.outcome, {this.message});
+  final String path;
+  final ImportOutcome outcome;
+  final String? message;
+  String get name => p.basename(path);
+}
+
+enum ImportPhase { scanning, ready, running, done, cancelled }
+
+class ImportJob extends ChangeNotifier {
+  ImportJob(this.state, this.sourceType);
+
+  final AppState state;
+
+  /// `folder` | `files`
+  final String sourceType;
+
+  ImportPhase phase = ImportPhase.scanning;
+  List<String> candidates = const [];
+  int skippedOther = 0;
+  int estimatedBytes = 0;
+  int processed = 0;
+  String? current;
+  final results = <ImportItem>[];
+  bool _cancel = false;
+  late final String batchId =
+      'batch:${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+
+  int count(ImportOutcome o) => results.where((r) => r.outcome == o).length;
+
+  /// Step 1–2 for a folder.
+  Future<void> scanFolder(String dir) async {
+    final r = await Isolate.run(() => _scan([dir], recursive: true));
+    _setCandidates(r);
+  }
+
+  /// Step 2 for an explicit file list.
+  Future<void> scanFiles(List<String> files) async {
+    final r = await Isolate.run(() => _scan(files, recursive: false));
+    _setCandidates(r);
+  }
+
+  void _setCandidates(_ScanResult r) {
+    candidates = r.files;
+    skippedOther = r.skipped;
+    estimatedBytes = (r.bytes * 1.25).round(); // original + derivatives
+    phase = ImportPhase.ready;
+    notifyListeners();
+  }
+
+  void cancel() {
+    _cancel = true;
+    notifyListeners();
+  }
+
+  bool get cancelling => _cancel && phase == ImportPhase.running;
+
+  Future<void> run({bool force = false, List<String>? only}) async {
+    final list = only ?? candidates;
+    phase = ImportPhase.running;
+    _cancel = false;
+    processed = 0;
+    if (only != null) results.removeWhere((r) => only.contains(r.path));
+    notifyListeners();
+
+    final staging = Directory(p.join(state.dataDir, 'imports', '.staging'));
+    final seen = <String>{};
+
+    for (final path in list) {
+      if (_cancel) break;
+      current = p.basename(path);
+      notifyListeners();
+      try {
+        results.add(await _importOne(path, staging, seen, force: force));
+      } catch (e) {
+        results.add(ImportItem(path, ImportOutcome.failed, message: '$e'));
+      }
+      processed++;
+      notifyListeners();
+    }
+
+    if (await staging.exists()) await staging.delete(recursive: true);
+    current = null;
+    phase = _cancel ? ImportPhase.cancelled : ImportPhase.done;
+    await state.db.insertImportBatch(
+      ImportBatch(
+        id: batchId,
+        createdAt: DateTime.now(),
+        sourceType: sourceType,
+        imported: count(ImportOutcome.imported),
+        duplicates: count(ImportOutcome.duplicate),
+        tooSmall: count(ImportOutcome.tooSmall),
+        failed: count(ImportOutcome.failed),
+      ),
+    );
+    await state.reload();
+    notifyListeners();
+  }
+
+  Future<ImportItem> _importOne(
+    String path,
+    Directory staging,
+    Set<String> seen, {
+    required bool force,
+  }) async {
+    final sha = await Isolate.run(() => _sha256(path));
+    if (seen.contains(sha) || await state.db.hasSha(sha)) {
+      return ImportItem(path, ImportOutcome.duplicate);
+    }
+    seen.add(sha);
+
+    final id = 'user:${sha.substring(0, 16)}';
+    final folder = sha.substring(0, 16);
+    final stage = Directory(p.join(staging.path, folder));
+    if (await stage.exists()) await stage.delete(recursive: true);
+    await stage.create(recursive: true);
+
+    final ext = p.extension(path).toLowerCase().replaceFirst('.', '');
+    final dims = await MacWindow.makeDerivatives(
+      src: path,
+      thumb: p.join(stage.path, 'thumb.jpg'),
+      read: p.join(stage.path, 'read.jpg'),
+    );
+    final w = dims['width']!, h = dims['height']!;
+    if (!force && (w < h ? w : h) < minShortEdge) {
+      await stage.delete(recursive: true);
+      return ImportItem(path, ImportOutcome.tooSmall, message: '$w × $h');
+    }
+    final original = File(p.join(stage.path, 'original.$ext'));
+    await File(path).copy(original.path);
+    final bytes = await original.length();
+
+    // Atomically move the finished folder into place.
+    final finalDir = Directory(p.join(state.dataDir, 'imports', folder));
+    if (await finalDir.exists()) await finalDir.delete(recursive: true);
+    await stage.rename(finalDir.path);
+
+    String rel(String f) => p.join('imports', folder, f);
+    final name = p.basenameWithoutExtension(path);
+    final art = Artwork(
+      id: id,
+      sourceKind: SourceKind.userImport,
+      title: name,
+      originalFilename: p.basename(path),
+      importBatchId: batchId,
+      createdAt: DateTime.now(),
+      assets: {
+        AssetVariant.original: ArtAsset(
+          variant: AssetVariant.original,
+          path: rel('original.$ext'),
+          width: w,
+          height: h,
+          bytes: bytes,
+          sha256: sha,
+        ),
+        AssetVariant.read: ArtAsset(
+          variant: AssetVariant.read,
+          path: rel('read.jpg'),
+          width: dims['readWidth']!,
+          height: dims['readHeight']!,
+        ),
+        AssetVariant.thumb: ArtAsset(
+          variant: AssetVariant.thumb,
+          path: rel('thumb.jpg'),
+          width: dims['thumbWidth']!,
+          height: dims['thumbHeight']!,
+        ),
+      },
+    );
+    await state.db.upsertArtwork(art);
+    // Subject data for the intro (intro plan §1.2). Not fatal: the intro
+    // computes it on first use if this fails.
+    try {
+      final focus = await MacWindow.computeFocus(p.join(finalDir.path, 'read.jpg'));
+      await state.db.upsertFocus(id, focus);
+    } on Object catch (e) {
+      debugPrint('computeFocus failed for $id: $e');
+    }
+    return ImportItem(path, ImportOutcome.imported);
+  }
+}
+
+class _ScanResult {
+  _ScanResult(this.files, this.skipped, this.bytes);
+  final List<String> files;
+  final int skipped;
+  final int bytes;
+}
+
+const _skipDirSuffixes = [
+  '.photoslibrary',
+  '.app',
+  '.bundle',
+  '.framework',
+  '.lrlibrary',
+  '.xcassets',
+];
+
+_ScanResult _scan(List<String> roots, {required bool recursive}) {
+  final files = <String>[];
+  var skipped = 0;
+  var bytes = 0;
+
+  void consider(File f) {
+    final name = p.basename(f.path);
+    if (name.startsWith('.')) return;
+    final ext = p.extension(name).toLowerCase().replaceFirst('.', '');
+    if (!importExtensions.contains(ext) || !sniffImage(f)) {
+      skipped++;
+      return;
+    }
+    files.add(f.path);
+    bytes += f.lengthSync();
+  }
+
+  void walk(Directory d) {
+    List<FileSystemEntity> entries;
+    try {
+      entries = d.listSync(followLinks: false);
+    } on FileSystemException {
+      return;
+    }
+    entries.sort((a, b) => a.path.compareTo(b.path));
+    for (final e in entries) {
+      final name = p.basename(e.path);
+      if (name.startsWith('.')) continue;
+      if (e is Directory) {
+        if (_skipDirSuffixes.any(name.toLowerCase().endsWith)) continue;
+        if (name == '__MACOSX' || name == r'$RECYCLE.BIN') continue;
+        if (recursive) walk(e);
+      } else if (e is File) {
+        consider(e);
+      }
+    }
+  }
+
+  for (final r in roots) {
+    final type = FileSystemEntity.typeSync(r);
+    if (type == FileSystemEntityType.directory) {
+      walk(Directory(r));
+    } else if (type == FileSystemEntityType.file) {
+      consider(File(r));
+    }
+  }
+  return _ScanResult(files, skipped, bytes);
+}
+
+/// Checks the file header for JPEG, PNG, WebP, TIFF or HEIF.
+bool sniffImage(File f) {
+  try {
+    final raf = f.openSync();
+    final h = raf.readSync(16);
+    raf.closeSync();
+    return sniffBytes(h);
+  } on FileSystemException {
+    return false;
+  }
+}
+
+@visibleForTesting
+bool sniffBytes(List<int> h) {
+  if (h.length < 12) return false;
+  bool at(int o, List<int> sig) {
+    for (var i = 0; i < sig.length; i++) {
+      if (h[o + i] != sig[i]) return false;
+    }
+    return true;
+  }
+
+  if (at(0, [0xFF, 0xD8, 0xFF])) return true; // JPEG
+  if (at(0, [0x89, 0x50, 0x4E, 0x47])) return true; // PNG
+  final webp = at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50]);
+  final tiff = at(0, [0x49, 0x49, 0x2A, 0x00]) || at(0, [0x4D, 0x4D, 0x00, 0x2A]);
+  if (webp || tiff) return true;
+  if (at(4, [0x66, 0x74, 0x79, 0x70])) {
+    final brand = String.fromCharCodes(h.sublist(8, 12));
+    return const {
+      'heic',
+      'heix',
+      'hevc',
+      'hevx',
+      'heim',
+      'heis',
+      'mif1',
+      'msf1',
+      'heif',
+      'avif',
+    }.contains(brand);
+  }
+  return false;
+}
+
+Future<String> _sha256(String path) async {
+  final digest = await sha256.bind(File(path).openRead()).first;
+  return digest.toString();
+}
+
+String formatBytes(int b) {
+  if (b < 1024) return '$b B';
+  if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(0)} KB';
+  if (b < 1024 * 1024 * 1024) {
+    return '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
+  return '${(b / 1024 / 1024 / 1024).toStringAsFixed(2)} GB';
+}
