@@ -15,6 +15,7 @@ class WindowState {
     this.fullScreen = false,
     this.reduceTransparency = false,
     this.increaseContrast = false,
+    this.nativeGlass = false,
   });
 
   final double cornerRadius;
@@ -22,11 +23,16 @@ class WindowState {
   final bool reduceTransparency;
   final bool increaseContrast;
 
+  /// NSGlassEffectView is available (macOS 26+). False in unit tests, which
+  /// then draw the Flutter fallback (settings plan §7.1, plan C).
+  final bool nativeGlass;
+
   WindowState copyWith({bool? fullScreen}) => WindowState(
         cornerRadius: cornerRadius,
         fullScreen: fullScreen ?? this.fullScreen,
         reduceTransparency: reduceTransparency,
         increaseContrast: increaseContrast,
+        nativeGlass: nativeGlass,
       );
 
   static WindowState fromMap(Map<Object?, Object?> m) => WindowState(
@@ -34,6 +40,7 @@ class WindowState {
         fullScreen: m['fullScreen'] as bool? ?? false,
         reduceTransparency: m['reduceTransparency'] as bool? ?? false,
         increaseContrast: m['increaseContrast'] as bool? ?? false,
+        nativeGlass: m['nativeGlass'] as bool? ?? false,
       );
 }
 

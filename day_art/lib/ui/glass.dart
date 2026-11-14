@@ -9,6 +9,8 @@
 
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../platform/mac_window.dart';
@@ -98,6 +100,66 @@ class _TopHighlight extends CustomPainter {
 
   @override
   bool shouldRepaint(_TopHighlight old) => old.color != color || old.shape != shape;
+}
+
+/// System Liquid Glass under a Flutter [child] (settings plan §7.1).
+///
+/// Plan A: an `AppKitView` hosting a bare NSGlassEffectView
+/// (`dayart/glass`, MainFlutterWindow.swift) sits under the child; text,
+/// icons and clicks stay in Flutter. Without native glass (macOS < 26, unit
+/// tests) or with Reduce Transparency / Increase Contrast it falls back to
+/// the Flutter-drawn [GlassSurface] (plan C). Callers only use this widget,
+/// so a fallback never touches page code.
+class NativeGlass extends StatelessWidget {
+  const NativeGlass({super.key, required this.child, this.radius});
+
+  final Widget child;
+
+  /// Corner radius; defaults to the 32 pt control capsule.
+  final double? radius;
+
+  /// Probe aid: a 1 px red Flutter frame on the glass rect, so screenshots
+  /// and videos show any offset between it and the native capsule.
+  static final debugOutline = ValueNotifier(false);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    final r = radius ?? DayArtShapes.controlRadius;
+    final shape = RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(r)));
+    return ListenableBuilder(
+      listenable: Listenable.merge([MacWindow.state, debugOutline]),
+      builder: (context, _) {
+        final win = MacWindow.state.value;
+        if (!win.nativeGlass || win.reduceTransparency || win.increaseContrast) {
+          return GlassSurface(shape: shape, child: child);
+        }
+        final dark = c.brightness == Brightness.dark;
+        final debug = debugOutline.value;
+        return Stack(fit: StackFit.passthrough, children: [
+          Positioned.fill(
+            child: AppKitView(
+              // A new view when the look changes (appearance, radius).
+              key: ValueKey((r, dark)),
+              viewType: 'dayart/glass',
+              hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+              creationParams: {'radius': r, 'dark': dark},
+              creationParamsCodec: const StandardMessageCodec(),
+            ),
+          ),
+          child,
+          if (debug)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border.all(color: const Color(0xFFFF0000))),
+                ),
+              ),
+            ),
+        ]);
+      },
+    );
+  }
 }
 
 /// A capsule holding adjacent glass buttons (merged group, plan §5.1).

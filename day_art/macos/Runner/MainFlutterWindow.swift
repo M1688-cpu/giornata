@@ -56,6 +56,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     setFrameAutosaveName("DayArtMainWindow")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    // Native Liquid Glass behind Flutter controls (settings plan §7.1).
+    flutterViewController.registrar(forPlugin: "DayArtGlass")
+      .register(GlassViewFactory(), withId: "dayart/glass")
     setUpChannel(flutterViewController)
     delegate = self
     wallToolbar = DayArtToolbar(window: self) { [weak self] method, args in
@@ -87,6 +90,16 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         result(nil)
       case "toolbarDebug":
         result(self.wallToolbar?.debugInfo() ?? [:])
+      case "glassDebug":  // used by integration_test/glass_probe_test.dart
+        result(GlassHostView.debugFrames(in: self.contentView))
+      case "measureSwitch":  // NSSwitch size for the self-drawn DaySwitch (§7.3)
+        let sw = NSSwitch()
+        sw.controlSize = .regular
+        let s = sw.intrinsicContentSize
+        sw.controlSize = .small
+        let small = sw.intrinsicContentSize
+        result(["w": Double(s.width), "h": Double(s.height),
+                "smallW": Double(small.width), "smallH": Double(small.height)])
       case "windowReady":
         let a = call.arguments as? [String: Any] ?? [:]
         if a["launchGlass"] as? Bool == true { self.setLaunchGlass(true, dark: a["dark"] as? Bool ?? false) }
@@ -216,6 +229,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       "fullScreen": styleMask.contains(.fullScreen),
       "reduceTransparency": ws.accessibilityDisplayShouldReduceTransparency,
       "increaseContrast": ws.accessibilityDisplayShouldIncreaseContrast,
+      "nativeGlass": GlassViewFactory.available,
     ]
   }
 
@@ -227,6 +241,60 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       v.doubleValue > 0, v.doubleValue < 64
     else { return 16 }
     return v.doubleValue
+  }
+}
+
+/// `dayart/glass` platform views (settings plan §7.1, plan A): a bare
+/// NSGlassEffectView under a Flutter control. Text, icons and clicks stay in
+/// Flutter, so the view never takes mouse events. Creation parameters:
+/// `radius` (corner radius, pt) and `dark` (theme brightness, which can
+/// differ from the system appearance).
+final class GlassViewFactory: NSObject, FlutterPlatformViewFactory {
+  static var available: Bool {
+    if #available(macOS 26.0, *) { return true }
+    return false
+  }
+
+  func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
+    let a = args as? [String: Any] ?? [:]
+    return GlassHostView(
+      radius: CGFloat(a["radius"] as? Double ?? 16), dark: a["dark"] as? Bool ?? false)
+  }
+
+  func createArgsCodec() -> (NSObjectProtocol & FlutterMessageCodec)? {
+    FlutterStandardMessageCodec.sharedInstance()
+  }
+}
+
+final class GlassHostView: NSView {
+  private static let all = NSHashTable<GlassHostView>.weakObjects()
+
+  init(radius: CGFloat, dark: Bool) {
+    super.init(frame: .zero)
+    appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    if #available(macOS 26.0, *) {
+      let glass = NSGlassEffectView(frame: bounds)
+      glass.autoresizingMask = [.width, .height]
+      glass.cornerRadius = radius
+      addSubview(glass)
+    }
+    Self.all.add(self)
+  }
+
+  required init?(coder: NSCoder) { fatalError("not used") }
+
+  /// Clicks fall through to the Flutter view.
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  /// Window-space frames (top-left origin) of every live glass view.
+  static func debugFrames(in content: NSView?) -> [[Double]] {
+    guard let content else { return [] }
+    return all.allObjects.compactMap { v in
+      guard v.window != nil else { return nil }
+      let r = v.convert(v.bounds, to: content)
+      let top = content.isFlipped ? r.minY : content.bounds.height - r.maxY
+      return [r.minX, top, r.width, r.height].map(Double.init)
+    }
   }
 }
 

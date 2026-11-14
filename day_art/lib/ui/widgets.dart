@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/app_state.dart';
 import '../theme/tokens.dart';
+import 'glass.dart';
 import 'icons.dart';
 import 'pane_controller.dart';
 
@@ -341,6 +342,7 @@ class DayTextField extends StatelessWidget {
     this.onChanged,
     this.prefix,
     this.suffix,
+    this.glass = false,
   });
 
   final TextEditingController controller;
@@ -352,16 +354,22 @@ class DayTextField extends StatelessWidget {
   final Widget? prefix;
   final Widget? suffix;
 
+  /// Single-line field on system glass (sidebar search, settings plan §2).
+  final bool glass;
+
   @override
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
-    return Container(
+    final onGlass = glass && !multiline;
+    final field = Container(
       height: multiline ? null : DayArtShapes.controlHeight,
       padding: EdgeInsets.symmetric(horizontal: 12, vertical: multiline ? 10 : 0),
-      decoration: ShapeDecoration(
-        color: c.s2,
-        shape: multiline ? DayArtShapes.container() : DayArtShapes.control(),
-      ),
+      decoration: onGlass
+          ? null
+          : ShapeDecoration(
+              color: c.s2,
+              shape: multiline ? DayArtShapes.container() : DayArtShapes.control(),
+            ),
       child: Row(
         crossAxisAlignment: multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
@@ -386,6 +394,7 @@ class DayTextField extends StatelessWidget {
         ],
       ),
     );
+    return onGlass ? NativeGlass(child: field) : field;
   }
 }
 

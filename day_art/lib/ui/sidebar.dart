@@ -75,6 +75,7 @@ class _SidebarState extends State<Sidebar> {
                 prefix: DayIcon(DIcon.search, size: 16, color: c.t3),
                 suffix: Text('⌘K', style: DayArtType.monoStyle(11, c.t3)),
                 onChanged: s.setSearch,
+                glass: true,
               ),
             ),
             Expanded(
