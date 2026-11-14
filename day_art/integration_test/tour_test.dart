@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:day_art/data/models.dart';
 import 'package:day_art/intro/intro_layout.dart';
 import 'package:day_art/main.dart' as app;
+import 'package:day_art/platform/mac_window.dart';
 import 'package:day_art/ui/intro.dart';
 import 'package:day_art/ui/launch_glass.dart';
 import 'package:day_art/ui/pages.dart';
@@ -220,12 +221,18 @@ void main() {
 
     // Hourly rotation: the description updates at once; ‹ jumps to the
     // previous artwork and shows its slot time (§3.3 Mac rows).
-    await tester.tap(find.text('每小时'));
-    await settle(500);
+    // The frequency is a system NSMenu (§7.2): answer it through the bridge.
+    Future<void> pickRotation(String id) async {
+      MacWindow.debugShowMenu = (_) async => id;
+      await tester.tap(find.byType(DayPopUpButton));
+      await settle(500);
+      MacWindow.debugShowMenu = null;
+    }
+
+    await pickRotation('hour:1');
     log('rotation ${state.rotation} current ${state.currentRowKey} next ${state.nextSlotStart}');
     await shot('10c_rotation_hourly');
-    await tester.tap(find.text('自定义'));
-    await settle(400);
+    await pickRotation('custom');
     await shot('10d_rotation_custom');
     await tester.tap(find.text('今日一画'));
     await settle(600);
@@ -240,8 +247,7 @@ void main() {
     await settle(500);
     SettingsPage.reveal(SettingsAnchor.intro);
     await settle(500);
-    await tester.tap(find.text('每天'));
-    await settle(400);
+    await pickRotation('day:1');
     expect(state.rotation.unit, RotationUnit.day);
     await tester.ensureVisible(find.text('石墨'));
     await settle(300);

@@ -92,6 +92,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         result(self.wallToolbar?.debugInfo() ?? [:])
       case "glassDebug":  // used by integration_test/glass_probe_test.dart
         result(GlassHostView.debugFrames(in: self.contentView))
+      case "showMenu":  // settings plan §7.2
+        let a = call.arguments as? [String: Any] ?? [:]
+        self.showMenu(
+          items: a["items"] as? [[String: Any]] ?? [], anchor: a["anchor"] as? [Double] ?? [],
+          result: result)
       case "measureSwitch":  // NSSwitch size for the self-drawn DaySwitch (§7.3)
         let sw = NSSwitch()
         sw.controlSize = .regular
@@ -168,6 +173,25 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       guard let self else { return }
       self.channel?.invokeMethod("state", arguments: self.stateMap())
     }
+  }
+
+  /// System pop-up menu under a Flutter control (settings plan §7.2). The
+  /// checked item lines up with the control, as NSPopUpButton does. Answers
+  /// the chosen id, or nil when dismissed. `anchor` is the control's rect
+  /// in Flutter logical coordinates (top-left origin of the content view).
+  private func showMenu(items: [[String: Any]], anchor: [Double], result: @escaping FlutterResult) {
+    guard let content = contentView, anchor.count == 4 else { return result(nil) }
+    let picker = MenuPicker()
+    let menu = MenuPicker.build(items, target: picker, action: #selector(MenuPicker.pick(_:)))
+    let checked = menu.items.first { $0.state == .on }
+    // Top-left of the checked item's row, centred on the 32 pt control
+    // (menu rows are about 22 pt high); x leaves room for the check column.
+    let topY = anchor[1] + (anchor[3] - 22) / 2
+    let x = anchor[0] - 10
+    let y = content.isFlipped ? topY : content.bounds.height - topY
+    menu.popUp(positioning: checked, at: NSPoint(x: x, y: y), in: content)
+    // The item's action runs as tracking ends; answer after it.
+    DispatchQueue.main.async { result(picker.picked) }
   }
 
   private func reveal() {
@@ -295,6 +319,36 @@ final class GlassHostView: NSView {
       let top = content.isFlipped ? r.minY : content.bounds.height - r.maxY
       return [r.minX, top, r.width, r.height].map(Double.init)
     }
+  }
+}
+
+/// Builds system menus from Dart entries `{id, title, checked, enabled,
+/// symbol, separator}` (toolbar "more" menu and `showMenu`) and records the
+/// chosen id.
+final class MenuPicker: NSObject {
+  private(set) var picked: String?
+
+  @objc func pick(_ sender: NSMenuItem) { picked = sender.representedObject as? String }
+
+  static func build(_ entries: [[String: Any]], target: AnyObject, action: Selector) -> NSMenu {
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    for entry in entries {
+      if entry["separator"] as? Bool == true {
+        menu.addItem(.separator())
+        continue
+      }
+      let mi = NSMenuItem(title: entry["title"] as? String ?? "", action: action, keyEquivalent: "")
+      mi.target = target
+      mi.representedObject = entry["id"] as? String
+      mi.isEnabled = entry["enabled"] as? Bool ?? true
+      mi.state = entry["checked"] as? Bool == true ? .on : .off
+      if let symbol = entry["symbol"] as? String {
+        mi.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+      }
+      menu.addItem(mi)
+    }
+    return menu
   }
 }
 
@@ -855,23 +909,8 @@ final class DayArtToolbar: NSObject, NSToolbarDelegate {
 
   private func showMoreMenu() {
     guard let window, let content = window.contentView else { return }
-    let menu = NSMenu()
-    for entry in spec["moreItems"] as? [[String: Any]] ?? [] {
-      if entry["separator"] as? Bool == true {
-        menu.addItem(.separator())
-        continue
-      }
-      let mi = NSMenuItem(
-        title: entry["title"] as? String ?? "", action: #selector(moreItem(_:)), keyEquivalent: "")
-      mi.target = self
-      mi.representedObject = entry["id"] as? String
-      mi.isEnabled = entry["enabled"] as? Bool ?? true
-      if let symbol = entry["symbol"] as? String {
-        mi.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-      }
-      menu.addItem(mi)
-    }
-    menu.autoenablesItems = false
+    let menu = MenuPicker.build(
+      spec["moreItems"] as? [[String: Any]] ?? [], target: self, action: #selector(moreItem(_:)))
     var loc = content.convert(window.mouseLocationOutsideOfEventStream, from: nil)
     loc.y -= 12
     menu.popUp(positioning: nil, at: loc, in: content)

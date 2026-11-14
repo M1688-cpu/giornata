@@ -9,6 +9,7 @@ import '../data/app_state.dart';
 import '../data/import_service.dart';
 import '../data/models.dart';
 import '../data/rotation.dart';
+import '../platform/mac_window.dart';
 import '../theme/tokens.dart';
 import 'icons.dart';
 import 'widgets.dart';
@@ -489,38 +490,58 @@ class _RotationRowState extends State<_RotationRow> {
     return _Row(
       title: '换画频率',
       note: rotationNote(s),
-      below: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 4, runSpacing: 4, children: [
-          for (final p in rotationPresets)
-            DayChip(
-              label: p.label,
-              selected: p == preset,
-              onTap: () {
-                setState(() => _customOpen = false);
-                set(p.unit, p.value);
-              },
-            ),
-          DayChip(label: '自定义', selected: preset == null, onTap: () => setState(() => _customOpen = true)),
-        ]),
-        if (showCustom) ...[
-          const SizedBox(height: 12),
-          Row(children: [
-            DaySegmented<RotationUnit>(
-              segments: const [(RotationUnit.hour, '小时'), (RotationUnit.day, '天')],
-              selected: r.unit,
-              onChanged: (u) => set(u, r.value),
-            ),
-            const SizedBox(width: 12),
-            _Stepper(
-              label: '每 ${r.value} ${r.unit == RotationUnit.hour ? '小时' : '天'}',
-              onMinus: _step(r, -1) == r.value ? null : () => set(r.unit, _step(r, -1)),
-              onPlus: _step(r, 1) == r.value ? null : () => set(r.unit, _step(r, 1)),
-            ),
-          ]),
-        ],
-      ]),
+      trailing: DayPopUpButton(
+        label: rotationLabel(r),
+        items: rotationMenu(r),
+        onSelected: (id) {
+          if (id == customId) {
+            setState(() => _customOpen = true);
+            return;
+          }
+          final p = rotationPresets.firstWhere((p) => presetId(p) == id);
+          setState(() => _customOpen = false);
+          set(p.unit, p.value);
+        },
+      ),
+      below: !showCustom
+          ? null
+          : Row(children: [
+              DaySegmented<RotationUnit>(
+                segments: const [(RotationUnit.hour, '小时'), (RotationUnit.day, '天')],
+                selected: r.unit,
+                onChanged: (u) => set(u, r.value),
+              ),
+              const SizedBox(width: 12),
+              _Stepper(
+                label: '每 ${r.value} ${r.unit == RotationUnit.hour ? '小时' : '天'}',
+                onMinus: _step(r, -1) == r.value ? null : () => set(r.unit, _step(r, -1)),
+                onPlus: _step(r, 1) == r.value ? null : () => set(r.unit, _step(r, 1)),
+              ),
+            ]),
     );
   }
+}
+
+const customId = 'custom';
+String presetId(RotationPreset p) => '${p.unit.name}:${p.value}';
+
+/// Button text: the preset's name, else 「每 N 小时」 / 「每 N 天」 (§6.2).
+String rotationLabel(RotationSetting r) =>
+    rotationPresets.where((p) => p.matches(r)).firstOrNull?.label ??
+    '每 ${r.value} ${r.unit == RotationUnit.hour ? '小时' : '天'}';
+
+/// Hour presets · day presets · 自定义…; the current one checked, 自定义…
+/// when no preset matches.
+List<MenuEntry> rotationMenu(RotationSetting r) {
+  final preset = rotationPresets.where((p) => p.matches(r)).firstOrNull;
+  MenuEntry item(RotationPreset p) => MenuEntry(presetId(p), p.label, checked: p == preset);
+  return [
+    for (final p in rotationPresets.where((p) => p.unit == RotationUnit.hour)) item(p),
+    const MenuEntry.separator(),
+    for (final p in rotationPresets.where((p) => p.unit == RotationUnit.day)) item(p),
+    const MenuEntry.separator(),
+    MenuEntry(customId, '自定义…', checked: preset == null),
+  ];
 }
 
 /// 「下一幅 18:00」 (§6.1; the 「当前这幅…起」 part is gone).

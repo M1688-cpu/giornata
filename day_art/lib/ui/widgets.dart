@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_state.dart';
+import '../platform/mac_window.dart';
 import '../theme/tokens.dart';
 import 'glass.dart';
 import 'icons.dart';
@@ -457,6 +458,57 @@ class DayChip extends StatelessWidget {
           ),
           // widthFactor 1: as wide as the label, also inside a Wrap.
           child: Center(widthFactor: 1, child: Text(label, style: TextStyle(fontSize: 13, color: selected ? c.t1 : c.t2))),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glass capsule showing the current choice; a click opens the system
+/// pop-up menu with that item checked and aligned on the button (settings
+/// plan §6.2, §7.2).
+class DayPopUpButton extends StatefulWidget {
+  const DayPopUpButton({super.key, required this.label, required this.items, required this.onSelected});
+  final String label;
+  final List<MenuEntry> items;
+  final ValueChanged<String> onSelected;
+
+  @override
+  State<DayPopUpButton> createState() => _DayPopUpButtonState();
+}
+
+class _DayPopUpButtonState extends State<DayPopUpButton> {
+  bool _open = false;
+
+  Future<void> _show() async {
+    if (_open) return;
+    final box = context.findRenderObject()! as RenderBox;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _open = true);
+    final id = await MacWindow.showMenu(widget.items, anchor);
+    if (!mounted) return;
+    setState(() => _open = false);
+    if (id != null) widget.onSelected(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _show,
+        child: NativeGlass(
+          child: Container(
+            height: DayArtShapes.controlHeight,
+            padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(widget.label, style: TextStyle(fontSize: 13, color: c.t1)),
+              const SizedBox(width: 8),
+              DayIcon(DIcon.updown, size: 14, color: c.t2),
+            ]),
+          ),
         ),
       ),
     );

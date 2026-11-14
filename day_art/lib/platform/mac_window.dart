@@ -44,6 +44,24 @@ class WindowState {
       );
 }
 
+/// One entry of a system menu ([MacWindow.showMenu]).
+class MenuEntry {
+  const MenuEntry(this.id, this.title, {this.checked = false}) : separator = false;
+  const MenuEntry.separator()
+      : id = '',
+        title = '',
+        checked = false,
+        separator = true;
+
+  final String id;
+  final String title;
+  final bool checked;
+  final bool separator;
+
+  Map<String, Object> toMap() =>
+      separator ? {'separator': true} : {'id': id, 'title': title, 'checked': checked};
+}
+
 class MacWindow {
   MacWindow._();
 
@@ -103,6 +121,21 @@ class MacWindow {
   static Future<void> sendToolbar(Map<String, Object?> spec) async {
     if (isMac) await _channel.invokeMethod('toolbar', spec);
   }
+
+  /// System pop-up menu anchored on [anchor] (window logical coordinates);
+  /// answers the chosen item's id, or null when dismissed (settings plan
+  /// §7.2). Tests set [debugShowMenu] to answer instead of the real menu.
+  static Future<String?> showMenu(List<MenuEntry> items, Rect anchor) async {
+    if (debugShowMenu case final answer?) return answer(items);
+    if (!isMac) return null;
+    return _channel.invokeMethod<String>('showMenu', {
+      'items': [for (final i in items) i.toMap()],
+      'anchor': [anchor.left, anchor.top, anchor.width, anchor.height],
+    });
+  }
+
+  @visibleForTesting
+  static Future<String?> Function(List<MenuEntry> items)? debugShowMenu;
 
   static Future<void> startDrag() async {
     if (isMac) await _channel.invokeMethod('startDrag');

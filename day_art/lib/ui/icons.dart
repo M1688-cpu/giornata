@@ -30,7 +30,9 @@ enum DIcon {
   sparkle('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 17v4M17 19h4"/>'),
   trash('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'),
   back('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
-  info('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>');
+  info('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'),
+  // chevron.up.chevron.down (pop-up buttons, settings plan §6.2)
+  updown('<path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4"/>');
 
   const DIcon(this.body);
   final String body;
