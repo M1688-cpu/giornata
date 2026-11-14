@@ -1,6 +1,6 @@
 # Day Art（macOS 先行）
 
-按 [Set A「展墙」细化规划](../Day_Art_SetA_Plan.md) 与 [开场规划第 2 版](../Day_Art_Intro_Plan.md) 实现的 Flutter 应用。本期只做 macOS；Android 平板之后用 `flutter create --platforms=android .` 加入。
+按 [Set A「展墙」细化规划](../Day_Art_SetA_Plan.md)、[开场规划第 2 版](../Day_Art_Intro_Plan.md) 与 [设置页与主题规划第 3 版](../Day_Art_Settings_Theme_Plan.md) 实现的 Flutter 应用。本期只做 macOS；Android 平板之后用 `flutter create --platforms=android .` 加入。
 
 环境：Flutter 3.50.0 / Dart 3.14（Homebrew cask），Xcode 27.2，macOS 27.2。Material 组件已从框架拆到 `material_ui` 包，代码统一 `import 'package:material_ui/material_ui.dart'`。
 
@@ -8,23 +8,33 @@
 
 ```bash
 flutter run -d macos
-flutter test                                              # 排版、圆角、文件头、介绍栏、开场档位、换画时段、主题数据、开场布局
+flutter test                                              # 排版、圆角、文件头、介绍栏、开场档位、换画时段、主题数据、开场布局、设置页、配色
+flutter test --concurrency=1                              # 机器忙时用：intro_layout_test 的「5 ms 内求解」并行跑会偶尔超时
 flutter test integration_test/import_test.dart -d macos   # 真机导入流程（含 Vision 主题数据，自动清理）
 ./tool/tour.sh build/tour                                 # 走查全部页面并逐步截图（需要屏幕录制权限）
 TOUR_SCREEN=1 ./tool/tour.sh build/glass integration_test/launch_glass_test.dart [--dart-define=GLASS_PALETTE=night]
                                                           # 冷启动毛玻璃，按屏幕区域截图才看得到桌面
+TOUR_SCREEN=1 ./tool/tour.sh build/glass-probe integration_test/glass_probe_test.dart
+                                                          # 原生玻璃探针（设置规划 §7.1）；请求名 vid_* 录 3 秒视频
+TOUR_FRAME="1280 610 1280 800" ./tool/tour.sh …           # 测试窗口开在指定位置（AppKit 坐标），结束后恢复原窗口位置
+node ../design-refs/tools/theme-build.mjs --dart          # 改主题后重新生成 lib/theme/artist_palettes.g.dart（只改脚本的 FINAL 表，规划 §4.5）
 dart run tool/make_focus_assets.dart                      # 由 design-refs/intro-data.js 重新生成 assets/focus/*.json
 flutter build macos --release                             # 给负责人试用的包：build/macos/Build/Products/Release/day_art.app
 ```
 
-集成测试与正式 App 共用沙盒：走查开始时记下设置项（`integration_test/prefs_snapshot.dart`）和用户表（`db_snapshot.dart`），结束时原样恢复。
+集成测试与正式 App 共用沙盒：走查开始时记下设置项（`integration_test/prefs_snapshot.dart`）和用户表（`db_snapshot.dart`），结束时原样恢复。`tool/tour.sh` 只截最新启动的 `day_art` 进程的窗口，负责人自己开着的 Day Art 不受影响。
+
+工程从 2026-11-13 起是 git 仓库（项目根），设置规划每一步一个提交，可按步回退。
 
 ## 结构
 
 | 路径 | 内容 | 对应规划 |
 | --- | --- | --- |
 | `lib/gallery/justified_layout.dart` | 等高行两端对齐，线性划分 DP，纯函数 | R7 §8 |
-| `lib/theme/tokens.dart` | `DayArtShapes`（连续曲率，容器 = 窗口圆角，32 pt 胶囊，画作直角）、四套配色 | R1/R2 §2–3 |
+| `lib/theme/tokens.dart` | `DayArtShapes`（连续曲率，容器 = 窗口圆角，32 pt 胶囊，画作直角，画作裁片 `insetRadius` 8）、四套基础配色、`DayArtPalette`（基础 4 + 艺术家 6，默认亚麻）、`accentInk` / `side` / `sideSel` | R1/R2 §2–3、设置规划 §4 |
+| `lib/theme/artist_palettes.g.dart`、`assets/themes/` | 六个艺术家主题的色值与画作资料，由 `design-refs/tools/theme-build.mjs --dart` 生成，勿手改；外观卡片用的画作裁片（宽 320） | 设置规划 §4.3–4.5 |
+| `lib/ui/glass.dart` | `NativeGlass`：`AppKitView` 承载系统 `NSGlassEffectView`（方案 A），无 macOS 26 或降低透明度 / 提高对比度时退回 Flutter 绘制的 `GlassSurface` | 设置规划 §7.1 |
+| `lib/ui/pages.dart` | 设置页：分组行（外观 · 每日一画 · 导入与导出 · 存储），内容列最宽 720 居中；`SettingsPage.reveal(anchor)` 供 ⌘, / ⇧⌘I 定位；换画频率 `DayPopUpButton` + 系统 `NSMenu` | 设置规划 §3、§5、§6 |
 | `lib/ui/pane_controller.dart`、`shell.dart` | 三栏状态机：1200 / 900 两档、全屏、浮层；侧栏按档位记忆，介绍栏首次收起、全局记忆 `pane_info_expanded` | R3 §4、开场规划 §6 |
 | `lib/ui/wall_toolbar.dart` | 赏画顶栏：同一份 `ToolbarSpec`，Mac 交给原生 NSToolbar（系统液态玻璃），其他平台用 `glass.dart` 的 Flutter 玻璃绘制 | R4 §5（S2 选 A） |
 | `lib/ui/viewer.dart` | 赏画页：适合 / 缩放、双击、Hero；通过 `ViewerStatus` 向顶栏报告缩放状态 | R4 §5 |
@@ -36,7 +46,7 @@ flutter build macos --release                             # 给负责人试用�
 | `lib/data/import_service.dart` | 文件夹 / 文件导入：文件头识别、SHA-256 去重、过小、暂存后原子移入 | R6 §7.1 |
 | `lib/services/reserved.dart` | `ArtworkEnricher`、`ContentPackSource` 接口（不联网） | R6 §7.2–7.3 |
 | `lib/data/database.dart` | SQLite：指南 §7 各表 + §10 拟改字段 | §10 |
-| `macos/Runner/MainFlutterWindow.swift` | 透明标题栏、读取 `_cornerRadius`、全屏（工具栏随菜单栏自动隐藏）、降低透明度、访达显示、ImageIO 缩略图 / 阅读图；`DayArtToolbar`：原生 NSToolbar，按 Dart 的 spec 显示与启用按钮，点击经 `toolbarAction` 回传 | §2.3、§5.2、§7.1 |
+| `macos/Runner/MainFlutterWindow.swift` | 透明标题栏、读取 `_cornerRadius`、全屏（工具栏随菜单栏自动隐藏）、降低透明度、访达显示、ImageIO 缩略图 / 阅读图；`DayArtToolbar`：原生 NSToolbar，按 Dart 的 spec 显示与启用按钮，点击经 `toolbarAction` 回传；`dayart/glass` 平台视图（`GlassViewFactory`）；`showMenu`（`MenuPicker`，与顶栏「更多」共用）；启动墙色读 `flutter.palette_wall` | §2.3、§5.2、§7.1、设置规划 §4.4、§7 |
 
 ## 已验证（2026-11-12，本机）
 
@@ -53,7 +63,18 @@ flutter build macos --release                             # 给负责人试用�
 - 导入集成测试：导入后 `artwork_focus` 有记录，棋局检出 4 张人脸，与内置样本显著度平均差 0.0037；移除作品后主题数据随之删除。
 - 走查截图：五幅开场（莫奈竖排留白、草莓横排留白，其余三幅左下角题签）；开场时窗口拖到 760 × 560 再拖回，版式不变；退出过渡 5 帧，末帧与赏画页适合矩形重合（差 < 1 pt），介绍栏展开时落到 624 宽；设置卡片、每小时换画、‹ 跳到上一幅；历史「每日一画」；冷启动毛玻璃（石灰 / 夜展）与空格跳过。
 
+## 已验证（2026-11-13，设置页与主题规划第 3 版）
+
+- 玻璃探针（§7.1）选**方案 A**：搜索栏玻璃与工具栏按钮同材质（亚麻、夜展）；侧栏收起 / 展开 / 浮层滑入 / 开场末尾淡入时原生与 Flutter 矩形一致（≤ 0.05 pt），视频逐帧无滞后；滚动中 17 个玻璃控件与各行对齐（≤ 0.001 pt）；弹层与对话框遮罩盖在玻璃上；搜索栏可输入、可聚焦。证据 `build/glass-probe/`、`build/glass-probe-2/`。`NSSwitch` 实测 54 × 24 pt。
+- 单元测试 123 项（新增 `settings_nav_test`、`settings_layout_test`、`rotation_popup_test`、`controls_test`、`palette_test`）：侧栏只剩「设置」；⌘, / ⇧⌘I 定位；窗口 720 / 860 / 968 / 1280 / 1800 时内容列留白 0 / 70 / 0 / 156 / 416；各说明文字与 `theme-5.png` 一致；换画频率菜单分组、打勾、「自定义…」展开步进器；六个艺术家主题达到 §4.1 全部对比度下限、与 `theme-data.js` 逐值一致、墙与侧栏同色相；基础四套色值不变；未知主题名回落亚麻；`palette_wall` 随主题写入。
+- `theme-build.mjs` 修了 `reach()` 四舍五入卡住的问题（浪的正文对凹面原为 9.7，低于下限 10）；只有浪的 t1 / t2 / t3 / line / button 变了 1–4 个单位，其余主题与各套不变。
+- Release 包已重建。
+
 ## 未完成 / 待测
+
+- 设置规划第 6–8 步的桌面走查（四套基础主题与六个艺术家主题的设置页 / 赏画页截图、星月夜冷启动不闪白、`import_test`）已写好，尚未在本机运行；改后截图组待补进 `build/settings-tour-2026-11-13/after/`。
+- 搜索栏的中文输入法候选窗位置、真实按键 ⌘K 需负责人手动确认（本机没有辅助功能权限，测试只能直接调用聚焦）。
+- 未经负责人确认的默认值：D5 开关自绘（系统尺寸 54 × 24，轨道用主题点缀色）；D6 画作裁片圆角 8。
 
 - S2 已定（2026-11-13）：Mac 顶栏用原生 NSToolbar。S1（角形叠放比对）与 S3（Android 玻璃，Cresto 配方）未做。
 - 原生顶栏：全屏下的自动隐藏、「降低透明度」下的样式、「更多」原生菜单只经代码路径验证，未截图实测（走查用的是与原生点击相同的 `toolbarAction` 消息）。
