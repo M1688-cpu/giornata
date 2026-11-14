@@ -18,19 +18,29 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   /// The palette's wall colour (opaque background whenever the glass is off).
   private var wallColor = MainFlutterWindow.paletteWall()
+  /// The wall colour the window opened with (launch_glass_test checks it).
+  private let launchWall = MainFlutterWindow.paletteWall()
   private var glassView: NSVisualEffectView?
   private var revealed = false
 
-  /// Wall colour of the saved palette (intro plan §4.4): shared_preferences
-  /// keeps `palette` in UserDefaults as `flutter.palette`. Read before the
-  /// first frame so dark palettes never flash white.
+  /// Wall colour of the saved palette, read before the first frame so dark
+  /// palettes never flash white (intro plan §4.4, settings plan §4.4). Dart
+  /// writes it as ARGB to `palette_wall` (UserDefaults `flutter.palette_wall`)
+  /// whenever the palette changes and at launch. Installs that have not run
+  /// that code yet fall back to the base palette names; nothing saved → 亚麻.
   static func paletteWall() -> NSColor {
+    let d = UserDefaults.standard
+    if let argb = d.object(forKey: "flutter.palette_wall") as? Int {
+      return NSColor(
+        srgbRed: CGFloat((argb >> 16) & 0xFF) / 255, green: CGFloat((argb >> 8) & 0xFF) / 255,
+        blue: CGFloat(argb & 0xFF) / 255, alpha: 1)
+    }
     let rgb: (CGFloat, CGFloat, CGFloat) =
-      switch UserDefaults.standard.string(forKey: "flutter.palette") {
-      case "linen": (0xF0, 0xEC, 0xE4)
+      switch d.string(forKey: "flutter.palette") {
+      case "lime": (0xF1, 0xF1, 0xEF)
       case "graphite": (0x14, 0x14, 0x15)
       case "night": (0x0B, 0x0D, 0x14)
-      default: (0xF1, 0xF1, 0xEF)  // lime
+      default: (0xF0, 0xEC, 0xE4)  // linen, the default
       }
     return NSColor(srgbRed: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255, alpha: 1)
   }
@@ -90,6 +100,12 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         result(nil)
       case "toolbarDebug":
         result(self.wallToolbar?.debugInfo() ?? [:])
+      case "wallDebug":  // used by integration_test/launch_glass_test.dart
+        let c = self.launchWall.usingColorSpace(.sRGB) ?? self.launchWall
+        let argb =
+          (0xFF << 24) | (Int(round(c.redComponent * 255)) << 16)
+          | (Int(round(c.greenComponent * 255)) << 8) | Int(round(c.blueComponent * 255))
+        result(["launchWall": argb])
       case "glassDebug":  // used by integration_test/glass_probe_test.dart
         result(GlassHostView.debugFrames(in: self.contentView))
       case "showMenu":  // settings plan §7.2

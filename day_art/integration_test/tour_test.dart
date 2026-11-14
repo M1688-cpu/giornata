@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:day_art/data/models.dart';
 import 'package:day_art/intro/intro_layout.dart';
 import 'package:day_art/main.dart' as app;
+import 'package:day_art/theme/tokens.dart';
 import 'package:day_art/platform/mac_window.dart';
 import 'package:day_art/ui/intro.dart';
 import 'package:day_art/ui/launch_glass.dart';
@@ -319,6 +320,33 @@ void main() {
     await tester.tap(find.text('今日一画'));
     await settle(800);
     await shot('13_today_night');
+
+    // ---- settings plan §8 steps 6–7: every palette ---------------------------
+    // Base palettes: the 每日一画 rows (glass segments, switch, pop-up, buttons).
+    for (final p in [DayArtPalette.lime, DayArtPalette.linen, DayArtPalette.graphite, DayArtPalette.night]) {
+      state.palette = p;
+      await tester.tap(settingsEntry);
+      await settle(400);
+      SettingsPage.reveal(SettingsAnchor.intro);
+      await settle(500);
+      await shot('s_base_${p.name}_settings');
+    }
+    // Artist themes: settings page from the top (appearance card), then today.
+    for (final p in DayArtPalette.values.where((p) => p.group == PaletteGroup.artist)) {
+      state.palette = p;
+      await tester.tap(settingsEntry);
+      await settle(400);
+      final scroller = tester.state<ScrollableState>(
+          find.descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable)).first);
+      scroller.position.jumpTo(0);
+      await settle(400);
+      await shot('t_${p.name}_settings');
+      await tester.tap(find.text('今日一画'));
+      await settle(800);
+      await shot('t_${p.name}_today');
+    }
+    state.palette = DayArtPalette.night;
+    await settle(300);
 
     // Medium band: resize the real window (the native toolbar follows it).
     // The info pane (open, remembered) collapses on narrowing and returns.

@@ -8,6 +8,7 @@
 import 'dart:io';
 
 import 'package:day_art/main.dart' as app;
+import 'package:day_art/theme/tokens.dart';
 import 'package:day_art/ui/launch_glass.dart';
 import 'package:day_art/ui/shell.dart';
 import 'package:day_art/ui/widgets.dart';
@@ -43,6 +44,17 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
       });
+    }
+
+    // Cold start: the window opened on the wall colour saved before launch.
+    // tool/tour.sh callers seed flutter.palette / palette_wall with
+    // `defaults write` and pass --dart-define=LAUNCH_WALL_SEEDED=true.
+    final wall = (await const MethodChannel('dayart/window').invokeMethod<Map>('wallDebug'))?['launchWall'] as int?;
+    // ignore: avoid_print
+    print('GLASS launch wall ${wall?.toRadixString(16)}');
+    if (const bool.fromEnvironment('LAUNCH_WALL_SEEDED')) {
+      expect(wall, DayArtColors.forPalette(DayArtPaletteName.parse(palette)).bg.toARGB32(),
+          reason: 'no flash of another colour before the first frame');
     }
 
     final snapshot = await PrefsSnapshot.take();

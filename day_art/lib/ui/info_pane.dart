@@ -104,7 +104,7 @@ class _InfoContent extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(width: 24, child: Text('${i + 1}', style: DayArtType.monoStyle(13, c.accent))),
+                  SizedBox(width: 24, child: Text('${i + 1}', style: DayArtType.monoStyle(13, c.accentInk))),
                   Expanded(child: Text(d, style: TextStyle(fontSize: 13, height: 20 / 13, color: c.t2))),
                 ]),
               ),

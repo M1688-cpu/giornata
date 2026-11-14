@@ -370,12 +370,7 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
       _Group(
         first: true,
         title: '外观',
-        child: _Rows(padding: const EdgeInsets.all(20), children: [
-          Wrap(spacing: 12, runSpacing: 12, children: [
-            for (final p in DayArtPalette.values)
-              _PaletteSwatch(palette: p, selected: s.palette == p, onTap: () => s.palette = p),
-          ]),
-        ]),
+        child: const _Rows(padding: EdgeInsets.all(20), children: [_AppearancePicker()]),
       ),
       _Group(
         key: _anchors[SettingsAnchor.intro],
@@ -593,8 +588,37 @@ class _Stepper extends StatelessWidget {
   }
 }
 
-class _PaletteSwatch extends StatelessWidget {
-  const _PaletteSwatch({required this.palette, required this.selected, required this.onTap});
+/// 外观 (settings plan §4.4): base palettes as labelled chips, then the
+/// artist themes as painting crops with a wall : sidebar : accent bar.
+/// Selecting either applies at once and saves `palette`.
+class _AppearancePicker extends StatelessWidget {
+  const _AppearancePicker();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final c = DayArtColors.of(context);
+    final groups = {
+      for (final g in PaletteGroup.values) g: [for (final p in DayArtPalette.values) if (p.group == g) p],
+    };
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final p in groups[PaletteGroup.base]!)
+          _PaletteChip(palette: p, selected: s.palette == p, onTap: () => s.palette = p),
+      ]),
+      Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Divider(height: 1, color: c.line)),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (i, p) in groups[PaletteGroup.artist]!.indexed) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: _ArtistTile(palette: p, selected: s.palette == p, onTap: () => s.palette = p)),
+        ],
+      ]),
+    ]);
+  }
+}
+
+class _PaletteChip extends StatelessWidget {
+  const _PaletteChip({required this.palette, required this.selected, required this.onTap});
   final DayArtPalette palette;
   final bool selected;
   final VoidCallback onTap;
@@ -603,30 +627,86 @@ class _PaletteSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
     final p = DayArtColors.forPalette(palette);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 144,
-          padding: const EdgeInsets.all(12),
-          decoration: ShapeDecoration(
-            color: p.bg,
-            shape: DayArtShapes.container(side: BorderSide(color: selected ? c.accent : c.line, width: selected ? 2 : 1)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              for (final col in [p.t1, p.accent])
-                Container(
-                  width: 16,
-                  height: 16,
-                  margin: const EdgeInsets.only(right: 4),
-                  decoration: ShapeDecoration(color: col, shape: const CircleBorder()),
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            height: DayArtShapes.controlHeight,
+            padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
+            decoration: ShapeDecoration(
+              shape: DayArtShapes.control(
+                  side: selected ? BorderSide(color: c.accent, width: 2) : BorderSide(color: c.line)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 16,
+                height: 16,
+                decoration: ShapeDecoration(
+                  color: p.bg,
+                  shape: const CircleBorder(side: BorderSide(color: Color(0x59808080))),
                 ),
+              ),
+              const SizedBox(width: 8),
+              Text(palette.label, style: TextStyle(fontSize: 13, color: selected ? c.t1 : c.t2)),
             ]),
-            const SizedBox(height: 12),
-            Text(palette.label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: p.t1)),
-            Text(palette.description, style: TextStyle(fontSize: 12, color: p.t3)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistTile extends StatelessWidget {
+  const _ArtistTile({required this.palette, required this.selected, required this.onTap});
+  final DayArtPalette palette;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    final p = DayArtColors.forPalette(palette);
+    final art = artistThemes[palette]!;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${art.name} · ${art.artist}《${art.work}》',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              height: 84,
+              // Ring over the crop: 2 pt accent when selected, else a hairline.
+              foregroundDecoration: ShapeDecoration(
+                shape: DayArtShapes.inset(
+                    side: selected ? BorderSide(color: c.accent, width: 2) : BorderSide(color: c.line)),
+              ),
+              child: ClipPath(
+                clipper: ShapeBorderClipper(shape: DayArtShapes.inset()),
+                child: Image.asset(art.image, fit: BoxFit.cover, filterQuality: FilterQuality.medium),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ClipPath(
+              clipper: const ShapeBorderClipper(shape: DayArtShapes.bar),
+              child: SizedBox(
+                height: 6,
+                child: Row(children: [
+                  Expanded(flex: 2, child: ColoredBox(color: p.bg)),
+                  Expanded(child: ColoredBox(color: p.side)),
+                  Expanded(child: ColoredBox(color: p.accent)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(art.name, style: TextStyle(fontSize: 13, height: 20 / 13, fontWeight: FontWeight.w500, color: c.t1)),
+            Text(art.artist, style: TextStyle(fontSize: 12, height: 16 / 12, color: c.t3)),
           ]),
         ),
       ),

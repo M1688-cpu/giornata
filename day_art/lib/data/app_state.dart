@@ -74,6 +74,7 @@ class AppState extends ChangeNotifier {
     final db = await DayArtDatabase.open(dataDir);
     final prefs = await SharedPreferences.getInstance();
     await migrateIntroMode(prefs);
+    await syncPaletteWall(prefs); // installs from before palette_wall
     final s = AppState._(db, prefs, dataDir, now);
     await s._seedSamples();
     await s.reload();
@@ -489,13 +490,25 @@ class AppState extends ChangeNotifier {
 
   // ---- settings (plan §10 new settings) ---------------------------------
 
-  DayArtPalette get palette =>
-      DayArtPalette.values.asNameMap()[prefs.getString('palette')] ??
-      DayArtPalette.lime;
+  DayArtPalette get palette => DayArtPaletteName.parse(prefs.getString(paletteKey));
 
   set palette(DayArtPalette p) {
-    prefs.setString('palette', p.name);
+    prefs.setString(paletteKey, p.name);
+    syncPaletteWall(prefs);
     notifyListeners();
+  }
+
+  static const paletteKey = 'palette';
+
+  /// Wall colour of the saved palette as ARGB, read by MainFlutterWindow
+  /// before the first frame so no theme flashes a different colour at a
+  /// cold start (settings plan §4.4).
+  static const paletteWallKey = 'palette_wall';
+
+  /// Writes [paletteWallKey] for the saved palette when it differs.
+  static Future<void> syncPaletteWall(SharedPreferences prefs) async {
+    final wall = DayArtColors.forPalette(DayArtPaletteName.parse(prefs.getString(paletteKey))).bg.toARGB32();
+    if (prefs.getInt(paletteWallKey) != wall) await prefs.setInt(paletteWallKey, wall);
   }
 
   IntroMode get introMode =>

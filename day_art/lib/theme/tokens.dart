@@ -8,6 +8,10 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import 'artist_palettes.g.dart';
+
+export 'artist_palettes.g.dart' show ArtistTheme, artistThemes;
+
 class DayArtShapes {
   DayArtShapes._();
 
@@ -36,6 +40,16 @@ class DayArtShapes {
 
   /// Artwork is never rounded (decided 2026-11-12).
   static const ShapeBorder artwork = RoundedRectangleBorder();
+
+  /// Painting crops inside a card (appearance card thumbnails; settings plan
+  /// §4.4, default D6). Smaller than the container radius they sit in.
+  static const double insetRadius = 8;
+
+  static ShapeBorder inset({BorderSide side = BorderSide.none}) => RoundedSuperellipseBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(insetRadius)), side: side);
+
+  /// The three-colour bar under a theme thumbnail.
+  static const ShapeBorder bar = StadiumBorder();
 }
 
 /// Layout constants (4 pt grid).
@@ -51,22 +65,36 @@ class DayArtSizes {
   static const double titleBarHeight = 52;
 }
 
-/// The four Set A palettes, ported from design-refs/set-a.html.
-enum DayArtPalette { lime, linen, graphite, night }
+/// Palettes. The four Set A ones (design-refs/set-a.html) are the 「基础」
+/// group; the artist themes (settings plan §4) are appended so saved names
+/// never change. Unknown saved names fall back to [defaultPalette].
+enum DayArtPalette { lime, linen, graphite, night, sunrise, haystack, starry, wave, pearl, jiangshan }
+
+enum PaletteGroup { base, artist }
+
+/// New installs start on 亚麻 (settings plan §4.1, D3).
+const defaultPalette = DayArtPalette.linen;
 
 extension DayArtPaletteName on DayArtPalette {
+  PaletteGroup get group => artistThemes.containsKey(this) ? PaletteGroup.artist : PaletteGroup.base;
+
   String get label => switch (this) {
         DayArtPalette.lime => '石灰',
         DayArtPalette.linen => '亚麻',
         DayArtPalette.graphite => '石墨',
         DayArtPalette.night => '夜展',
+        _ => artistThemes[this]!.name,
       };
   String get description => switch (this) {
         DayArtPalette.lime => '浅 · 朱砂',
         DayArtPalette.linen => '浅 · 赭石',
         DayArtPalette.graphite => '深 · 朱砂',
         DayArtPalette.night => '深 · 金箔',
+        _ => artistThemes[this]!.artist,
       };
+
+  /// Saved name → palette; unknown or missing → [defaultPalette].
+  static DayArtPalette parse(String? name) => DayArtPalette.values.asNameMap()[name] ?? defaultPalette;
 }
 
 @immutable
@@ -81,6 +109,7 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
     required this.t3,
     required this.line,
     required this.accent,
+    required this.accentInk,
     required this.onAccent,
     required this.button,
     required this.onButton,
@@ -88,6 +117,8 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
     required this.glassEdge,
     required this.glassHighlight,
     required this.glassShadow,
+    required this.side,
+    required this.sideSel,
   });
 
   final Brightness brightness;
@@ -104,7 +135,13 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
   final Color t2;
   final Color t3;
   final Color line;
+
+  /// Accent as a fill (switch track, selection ring, progress); never
+  /// carries text.
   final Color accent;
+
+  /// Accent for text and links (≥ 4.5 on bg, side, s1, s2).
+  final Color accentInk;
   final Color onAccent;
   final Color button;
   final Color onButton;
@@ -113,12 +150,26 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
   final Color glassHighlight;
   final List<BoxShadow> glassShadow;
 
+  /// Sidebar fill and its selected row (artist themes: same hue as the wall,
+  /// settings plan §4.1; base palettes: glass and s1 as before).
+  final Color side;
+  final Color sideSel;
+
   static DayArtColors of(BuildContext context) =>
       Theme.of(context).extension<DayArtColors>()!;
 
-  static const _lightGlassShadow = [
+  /// Glass edge, highlight and shadow shared with the artist themes: light
+  /// themes use 亚麻's, dark ones 石墨's (settings plan §4.3).
+  static const lightGlassEdge = Color(0x141F1B16);
+  static const lightGlassHighlight = Color(0xF2FFFFFF);
+  static const lightGlassShadow = [
     BoxShadow(color: Color(0x0D000000), offset: Offset(0, 1), blurRadius: 2),
     BoxShadow(color: Color(0x14000000), offset: Offset(0, 8), blurRadius: 24),
+  ];
+  static const darkGlassEdge = Color(0x1AFFFFFF);
+  static const darkGlassHighlight = Color(0x29FFFFFF);
+  static const darkGlassShadow = [
+    BoxShadow(color: Color(0x66000000), offset: Offset(0, 8), blurRadius: 24),
   ];
 
   static DayArtColors forPalette(DayArtPalette p) => switch (p) {
@@ -132,13 +183,16 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
             t3: Color(0xFF737373),
             line: Color(0x14171717),
             accent: Color(0xFFA8371F),
+            accentInk: Color(0xFFA8371F),
             onAccent: Color(0xFFFFFFFF),
             button: Color(0xFF171717),
             onButton: Color(0xFFFFFFFF),
             glass: Color(0x99FFFFFF),
             glassEdge: Color(0x14171717),
             glassHighlight: Color(0xF2FFFFFF),
-            glassShadow: _lightGlassShadow,
+            glassShadow: lightGlassShadow,
+            side: Color(0x99FFFFFF),
+            sideSel: Color(0xFFFFFFFF),
           ),
         DayArtPalette.linen => const DayArtColors(
             brightness: Brightness.light,
@@ -150,13 +204,16 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
             t3: Color(0xFF7B7266),
             line: Color(0x141F1B16),
             accent: Color(0xFF7D5A12),
+            accentInk: Color(0xFF7D5A12),
             onAccent: Color(0xFFFFFFFF),
             button: Color(0xFF1F1B16),
             onButton: Color(0xFFFDFBF7),
             glass: Color(0x99FDFBF7),
-            glassEdge: Color(0x141F1B16),
-            glassHighlight: Color(0xF2FFFFFF),
-            glassShadow: _lightGlassShadow,
+            glassEdge: lightGlassEdge,
+            glassHighlight: lightGlassHighlight,
+            glassShadow: lightGlassShadow,
+            side: Color(0x99FDFBF7),
+            sideSel: Color(0xFFFDFBF7),
           ),
         DayArtPalette.graphite => const DayArtColors(
             brightness: Brightness.dark,
@@ -168,15 +225,16 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
             t3: Color(0xFF85858B),
             line: Color(0x14EDEDED),
             accent: Color(0xFFE8785D),
+            accentInk: Color(0xFFE8785D),
             onAccent: Color(0xFF141415),
             button: Color(0xFFEDEDED),
             onButton: Color(0xFF141415),
             glass: Color(0x99262628),
-            glassEdge: Color(0x1AFFFFFF),
-            glassHighlight: Color(0x29FFFFFF),
-            glassShadow: [
-              BoxShadow(color: Color(0x66000000), offset: Offset(0, 8), blurRadius: 24),
-            ],
+            glassEdge: darkGlassEdge,
+            glassHighlight: darkGlassHighlight,
+            glassShadow: darkGlassShadow,
+            side: Color(0x99262628),
+            sideSel: Color(0xFF19191B),
           ),
         DayArtPalette.night => const DayArtColors(
             brightness: Brightness.dark,
@@ -188,6 +246,7 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
             t3: Color(0xFF7A8296),
             line: Color(0x14EEF0F5),
             accent: Color(0xFFD1AB62),
+            accentInk: Color(0xFFD1AB62),
             onAccent: Color(0xFF0B0D14),
             button: Color(0xFFEEF0F5),
             onButton: Color(0xFF0B0D14),
@@ -197,7 +256,10 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
             glassShadow: [
               BoxShadow(color: Color(0x73000000), offset: Offset(0, 8), blurRadius: 24),
             ],
+            side: Color(0x991A1E28),
+            sideSel: Color(0xFF11141C),
           ),
+        _ => artistPalettes[p]!,
       };
 
   @override
@@ -217,6 +279,7 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
       t3: l(t3, other.t3),
       line: l(line, other.line),
       accent: l(accent, other.accent),
+      accentInk: l(accentInk, other.accentInk),
       onAccent: l(onAccent, other.onAccent),
       button: l(button, other.button),
       onButton: l(onButton, other.onButton),
@@ -224,6 +287,8 @@ class DayArtColors extends ThemeExtension<DayArtColors> {
       glassEdge: l(glassEdge, other.glassEdge),
       glassHighlight: l(glassHighlight, other.glassHighlight),
       glassShadow: t < 0.5 ? glassShadow : other.glassShadow,
+      side: l(side, other.side),
+      sideSel: l(sideSel, other.sideSel),
     );
   }
 }

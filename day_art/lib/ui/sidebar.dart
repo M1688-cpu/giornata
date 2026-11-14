@@ -47,7 +47,7 @@ class _SidebarState extends State<Sidebar> {
 
     return Container(
       decoration: BoxDecoration(
-        color: c.glass,
+        color: c.side,
         border: Border(right: BorderSide(color: c.line)),
       ),
       child: DefaultTextStyle(
@@ -168,7 +168,7 @@ class _NavItemState extends State<_NavItem> {
             height: DayArtShapes.controlHeight,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: ShapeDecoration(
-              color: sel ? c.s1 : (_hover ? c.line : Colors.transparent),
+              color: sel ? c.sideSel : (_hover ? c.line : Colors.transparent),
               shape: DayArtShapes.control(side: sel ? BorderSide(color: c.line) : BorderSide.none),
               shadows: sel
                   ? [BoxShadow(color: c.glassHighlight, offset: const Offset(0, -0.5), spreadRadius: -0.5)]
