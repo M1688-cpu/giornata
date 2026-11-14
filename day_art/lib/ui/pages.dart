@@ -15,25 +15,32 @@ import 'widgets.dart';
 
 class _PageFrame extends StatelessWidget {
   const _PageFrame({required this.title, required this.children});
+
+  static const maxWidth = 720.0;
   final String title;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
-    // Short pages: lay out every panel so Scrollable.ensureVisible can reach
-    // any of them (⌘, scrolls to the intro card).
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(32, 76, 32, 48),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(title, style: DayArtType.serifStyle(28, 32, c.t1)),
-            const SizedBox(height: 24),
-            ...children,
-          ]),
+    // Settings plan §5: the scroll view fills the content area (scroll bar at
+    // the window edge); the column is at most 720 wide (32 padding each side)
+    // and centred once the content area is wider. Short pages: lay out every
+    // panel so Scrollable.ensureVisible can reach any of them.
+    return SingleChildScrollView(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          key: SettingsPage.columnKey,
+          constraints: const BoxConstraints(maxWidth: _PageFrame.maxWidth),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(32, 76, 32, 48),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(title, style: DayArtType.serifStyle(28, 32, c.t1)),
+              const SizedBox(height: 24),
+              ...children,
+            ]),
+          ),
         ),
       ),
     );
@@ -224,6 +231,9 @@ class SettingsPage extends StatefulWidget {
     _revealPending = anchor;
     _revealRequest.value++;
   }
+
+  /// The centred content column (tests measure its margins).
+  static const columnKey = ValueKey('settings-column');
 
   /// Opens settings scrolled to [anchor] (文件 › 导入作品…, gallery placeholder).
   static void open(AppState s, SettingsAnchor anchor) {
