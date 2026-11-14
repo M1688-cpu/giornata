@@ -9,6 +9,7 @@ import '../gallery/justified_layout.dart';
 import '../platform/mac_window.dart';
 import '../theme/tokens.dart';
 import 'icons.dart';
+import 'pages.dart';
 import 'widgets.dart';
 
 enum GalleryFilter { all, samples, imports, favorites }
@@ -405,7 +406,7 @@ class _Placeholder extends StatelessWidget {
     final c = DayArtColors.of(context);
     final s = AppScope.read(context);
     return DashedContainer(
-      onTap: () => s.go(Section.importExport),
+      onTap: () => SettingsPage.open(s, SettingsAnchor.import),
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(

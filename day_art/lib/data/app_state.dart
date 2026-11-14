@@ -25,8 +25,7 @@ enum Section {
   favorites,
   notes,
   history,
-  storage,
-  importExport,
+  settings,
 }
 
 /// When the intro plays (intro plan §2.1, D3).
@@ -49,6 +48,12 @@ extension IntroModeDb on IntroMode {
 
 class AppState extends ChangeNotifier {
   AppState._(this.db, this.prefs, this.dataDir, this.now);
+
+  /// Widget tests: settings live in [prefs]; content tables stay empty and
+  /// [db] is never queried unless the test calls something that needs it.
+  @visibleForTesting
+  AppState.forTest(this.db, this.prefs, {this.dataDir = '', DateTime Function()? now})
+      : now = now ?? DateTime.now;
 
   final DayArtDatabase db;
   final SharedPreferences prefs;

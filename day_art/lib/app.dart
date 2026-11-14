@@ -76,10 +76,10 @@ class _DayArtAppState extends State<DayArtApp> {
     _navKey.currentState?.push(introRouteFor(art, reduceMotion: _reduceMotion));
   }
 
-  /// Day Art › 设置… (⌘,): the storage page, scrolled to the intro card.
+  /// Day Art › 设置… (⌘,): the settings page, scrolled to 每日一画.
   void _openSettings() {
-    s.go(Section.storage);
-    StoragePage.reveal();
+    s.go(Section.settings);
+    SettingsPage.reveal(SettingsAnchor.intro);
   }
 
   void _focusSearch() {
@@ -169,7 +169,7 @@ class _DayArtAppState extends State<DayArtApp> {
         ]),
         PlatformMenu(label: '文件', menus: [
           item('导入作品…', const SingleActivator(LogicalKeyboardKey.keyI, meta: true, shift: true),
-              () => s.go(Section.importExport)),
+              () => SettingsPage.open(s, SettingsAnchor.import)),
           item('搜索', const SingleActivator(LogicalKeyboardKey.keyK, meta: true), _focusSearch),
         ]),
         PlatformMenu(label: '显示', menus: [

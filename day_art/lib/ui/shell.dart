@@ -246,8 +246,7 @@ class _ShellState extends State<Shell> {
       Section.gallery || Section.favorites || Section.history =>
         GalleryPage(key: ValueKey(s.section), section: s.section),
       Section.notes => const NotesPage(),
-      Section.storage => StoragePage(onReplayIntro: widget.onReplayIntro, onPreviewLaunch: widget.onPreviewLaunch),
-      Section.importExport => const ImportExportPage(),
+      Section.settings => SettingsPage(onReplayIntro: widget.onReplayIntro, onPreviewLaunch: widget.onPreviewLaunch),
     };
   }
 }

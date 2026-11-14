@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -13,6 +14,11 @@ import 'models.dart';
 
 class DayArtDatabase {
   DayArtDatabase._(this.db);
+
+  /// Widget tests wrap a stand-in [Database].
+  @visibleForTesting
+  DayArtDatabase.wrap(this.db);
+
   final Database db;
 
   /// 2: artwork_focus (intro plan §1.2, §10).

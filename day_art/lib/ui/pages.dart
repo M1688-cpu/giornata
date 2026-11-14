@@ -1,4 +1,4 @@
-// 导入与导出, 存储与内容包 (settings).
+// 设置 (settings plan §3): appearance, 每日一画, import, storage, AI.
 
 import 'dart:io';
 
@@ -58,60 +58,35 @@ class _Panel extends StatelessWidget {
       );
 }
 
-// ---- Import --------------------------------------------------------------
+// ---- Import (settings › 导入与导出) ----------------------------------------
 
-class ImportExportPage extends StatefulWidget {
-  const ImportExportPage({super.key});
-  @override
-  State<ImportExportPage> createState() => _ImportExportPageState();
-}
+/// Import job state lives on the settings page's State (plan §3): switching
+/// away and back while a job runs keeps the same ImportJob only as long as
+/// the page stays mounted, as before the merge.
+mixin _ImportJobs<T extends StatefulWidget> on State<T> {
+  ImportJob? job;
 
-class _ImportExportPageState extends State<ImportExportPage> {
-  ImportJob? _job;
-
-  Future<void> _pickFolder() async {
-    final dir = await getDirectoryPath(confirmButtonText: '导入');
-    if (dir == null || !mounted) return;
-    final job = ImportJob(AppScope.read(context), 'folder');
-    setState(() => _job = job);
-    await job.scanFolder(dir);
+  bool get importBusy {
+    final j = job;
+    return j != null && (j.phase == ImportPhase.scanning || j.phase == ImportPhase.running);
   }
 
-  Future<void> _pickFiles() async {
+  Future<void> pickFolder() async {
+    final dir = await getDirectoryPath(confirmButtonText: '导入');
+    if (dir == null || !mounted) return;
+    final j = ImportJob(AppScope.read(context), 'folder');
+    setState(() => job = j);
+    await j.scanFolder(dir);
+  }
+
+  Future<void> pickFiles() async {
     final files = await openFiles(acceptedTypeGroups: [
       XTypeGroup(label: '图片', extensions: importExtensions.toList(), uniformTypeIdentifiers: const ['public.image']),
     ], confirmButtonText: '导入');
     if (files.isEmpty || !mounted) return;
-    final job = ImportJob(AppScope.read(context), 'files');
-    setState(() => _job = job);
-    await job.scanFiles([for (final f in files) f.path]);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DayArtColors.of(context);
-    final job = _job;
-    final busy = job != null && (job.phase == ImportPhase.scanning || job.phase == ImportPhase.running);
-    return _PageFrame(title: '导入与导出', children: [
-      _Panel(title: '导入作品', tag: '复制进 App 管理', children: [
-        Text('导入时会复制原图并生成缩略图与阅读图。之后移动或删除原文件不影响画库，离线也能看。',
-            style: TextStyle(fontSize: 13, height: 20 / 13, color: c.t2)),
-        const SizedBox(height: 16),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          DayButton(label: '选择文件夹…', icon: DIcon.folder, onPressed: busy ? null : _pickFolder),
-          DayButton(label: '选择图片文件…', icon: DIcon.image, quiet: true, onPressed: busy ? null : _pickFiles),
-          const DayButton(label: '从照片导入', quiet: true, tooltip: '即将提供：系统照片选择器（PHPicker）'),
-        ]),
-        if (job != null) ...[
-          const SizedBox(height: 20),
-          ListenableBuilder(listenable: job, builder: (context, _) => _JobView(job: job)),
-        ],
-      ]),
-      _Panel(title: '备份', tag: '即将提供', children: [
-        Text('收藏、笔记与历史的 JSON 导出与导入（指南 §5.1、阶段 C）。',
-            style: TextStyle(fontSize: 13, color: c.t3)),
-      ]),
-    ]);
+    final j = ImportJob(AppScope.read(context), 'files');
+    setState(() => job = j);
+    await j.scanFiles([for (final f in files) f.path]);
   }
 }
 
@@ -231,59 +206,72 @@ class _Results extends StatelessWidget {
   }
 }
 
-// ---- Storage & settings --------------------------------------------------
+// ---- Settings ------------------------------------------------------------
 
-class StoragePage extends StatefulWidget {
-  const StoragePage({super.key, required this.onReplayIntro, this.onPreviewLaunch});
+/// Cards the menu commands scroll to: ⌘, → 每日一画, ⇧⌘I → 导入作品.
+enum SettingsAnchor { intro, import }
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key, required this.onReplayIntro, this.onPreviewLaunch});
   final VoidCallback onReplayIntro;
   final VoidCallback? onPreviewLaunch;
 
-  /// Day Art › 设置… (⌘,) asks the page to scroll to the intro card, which
-  /// may happen before the page exists.
+  /// A menu command asks the page to scroll to a card, which may happen
+  /// before the page exists.
   static final _revealRequest = ValueNotifier(0);
-  static bool _revealPending = false;
-  static void reveal() {
-    _revealPending = true;
+  static SettingsAnchor? _revealPending;
+  static void reveal(SettingsAnchor anchor) {
+    _revealPending = anchor;
     _revealRequest.value++;
   }
 
+  /// Opens settings scrolled to [anchor] (文件 › 导入作品…, gallery placeholder).
+  static void open(AppState s, SettingsAnchor anchor) {
+    s.go(Section.settings);
+    reveal(anchor);
+  }
+
   @override
-  State<StoragePage> createState() => _StoragePageState();
+  State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _StoragePageState extends State<StoragePage> {
+class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
   int? _bytes;
-  final _introCard = GlobalKey();
+  final _anchors = {for (final a in SettingsAnchor.values) a: GlobalKey()};
 
   @override
   void initState() {
     super.initState();
     _measure();
-    StoragePage._revealRequest.addListener(_reveal);
+    SettingsPage._revealRequest.addListener(_reveal);
     _reveal();
   }
 
   @override
   void dispose() {
-    StoragePage._revealRequest.removeListener(_reveal);
+    SettingsPage._revealRequest.removeListener(_reveal);
     super.dispose();
   }
 
   void _reveal() {
-    if (!StoragePage._revealPending) return;
+    if (SettingsPage._revealPending == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _introCard.currentContext;
+      final anchor = SettingsPage._revealPending;
+      final ctx = anchor == null ? null : _anchors[anchor]!.currentContext;
       if (ctx == null || !mounted) return;
-      StoragePage._revealPending = false;
+      SettingsPage._revealPending = null;
       Scrollable.ensureVisible(ctx,
           alignment: 0.1, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
     });
+    // The page may already be up and idle: make sure a frame runs the callback.
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   Future<void> _measure() async {
-    final dir = Directory(AppScope.read(context).dataDir);
+    final path = AppScope.read(context).dataDir;
+    if (path.isEmpty) return;
     var total = 0;
-    await for (final e in dir.list(recursive: true, followLinks: false)) {
+    await for (final e in Directory(path).list(recursive: true, followLinks: false)) {
       if (e is File) total += await e.length();
     }
     if (mounted) setState(() => _bytes = total);
@@ -295,8 +283,37 @@ class _StoragePageState extends State<StoragePage> {
     final c = DayArtColors.of(context);
     final body = TextStyle(fontSize: 13, height: 20 / 13, color: c.t2);
     final imports = s.artworks.where((a) => a.isUserImport).length;
+    final job = this.job;
 
-    return _PageFrame(title: '存储与内容包', children: [
+    return _PageFrame(title: '设置', children: [
+      _Panel(title: '外观', children: [
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final p in DayArtPalette.values) _PaletteSwatch(palette: p, selected: s.palette == p, onTap: () => s.palette = p),
+        ]),
+      ]),
+      _Panel(key: _anchors[SettingsAnchor.intro], title: '开场与每日一画', children: [
+        _IntroSettings(onReplayIntro: widget.onReplayIntro, onPreviewLaunch: widget.onPreviewLaunch),
+        const SizedBox(height: 20),
+        Divider(height: 1, color: c.line),
+        const SizedBox(height: 20),
+        const _RotationSettings(),
+      ]),
+      _Panel(key: _anchors[SettingsAnchor.import], title: '导入作品', tag: '复制进 App 管理', children: [
+        Text('导入时会复制原图并生成缩略图与阅读图。之后移动或删除原文件不影响画库，离线也能看。', style: body),
+        const SizedBox(height: 16),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          DayButton(label: '选择文件夹…', icon: DIcon.folder, onPressed: importBusy ? null : pickFolder),
+          DayButton(label: '选择图片文件…', icon: DIcon.image, quiet: true, onPressed: importBusy ? null : pickFiles),
+          const DayButton(label: '从照片导入', quiet: true, tooltip: '即将提供：系统照片选择器（PHPicker）'),
+        ]),
+        if (job != null) ...[
+          const SizedBox(height: 20),
+          ListenableBuilder(listenable: job, builder: (context, _) => _JobView(job: job)),
+        ],
+      ]),
+      _Panel(title: '备份', tag: '即将提供', children: [
+        Text('收藏、笔记与历史的 JSON 导出与导入（指南 §5.1、阶段 C）。', style: TextStyle(fontSize: 13, color: c.t3)),
+      ]),
       _Panel(title: '本机内容', children: [
         Text('内置样本 ${s.artworks.length - imports} 幅 · 导入作品 $imports 幅', style: body),
         const SizedBox(height: 4),
@@ -314,18 +331,6 @@ class _StoragePageState extends State<StoragePage> {
             '密钥只存系统钥匙串；每次发送图片前都会确认；结果标为「AI 草稿」，确认后才生效。', style: body),
         const SizedBox(height: 12),
         const DayButton(label: '配置 AI 服务', quiet: true, icon: DIcon.sparkle),
-      ]),
-      _Panel(title: '外观', children: [
-        Wrap(spacing: 12, runSpacing: 12, children: [
-          for (final p in DayArtPalette.values) _PaletteSwatch(palette: p, selected: s.palette == p, onTap: () => s.palette = p),
-        ]),
-      ]),
-      _Panel(key: _introCard, title: '开场与每日一画', children: [
-        _IntroSettings(onReplayIntro: widget.onReplayIntro, onPreviewLaunch: widget.onPreviewLaunch),
-        const SizedBox(height: 20),
-        Divider(height: 1, color: c.line),
-        const SizedBox(height: 20),
-        const _RotationSettings(),
       ]),
     ]);
   }

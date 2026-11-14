@@ -22,6 +22,7 @@ import 'package:day_art/ui/launch_glass.dart';
 import 'package:day_art/ui/pages.dart';
 import 'package:day_art/ui/pane_controller.dart';
 import 'package:day_art/ui/shell.dart';
+import 'package:day_art/ui/sidebar.dart';
 import 'package:day_art/ui/viewer.dart';
 import 'package:day_art/ui/wall_toolbar.dart';
 import 'package:day_art/ui/widgets.dart';
@@ -99,6 +100,8 @@ void main() {
     final db = await DbSnapshot.take(state.db.db);
     addTearDown(db.restore);
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    // The sidebar entry (the page title is also 设置).
+    final settingsEntry = find.descendant(of: find.byType(Sidebar), matching: find.text('设置'));
 
     // ---- §1 intro and §5 exit -------------------------------------------------
     log('intro ${state.currentArtwork?.id}: ${describe(IntroPage.debugLayout.value)}');
@@ -208,10 +211,10 @@ void main() {
     await settle(400);
 
     // ---- §2 / §3 settings card ---------------------------------------------------
-    await tester.tap(find.text('存储与内容包'));
+    await tester.tap(settingsEntry);
     await settle(600);
     await shot('10_storage');
-    StoragePage.reveal(); // what Day Art › 设置… (⌘,) does
+    SettingsPage.reveal(SettingsAnchor.intro); // what Day Art › 设置… (⌘,) does
     await settle(700);
     await shot('10b_settings_card');
 
@@ -233,9 +236,9 @@ void main() {
       log('after ‹ ${state.viewSlot} ${state.slotLabel(state.viewSlot)}');
       await shot('10f_hourly_prev');
     }
-    await tester.tap(find.text('存储与内容包'));
+    await tester.tap(settingsEntry);
     await settle(500);
-    StoragePage.reveal();
+    SettingsPage.reveal(SettingsAnchor.intro);
     await settle(500);
     await tester.tap(find.text('每天'));
     await settle(400);
@@ -279,7 +282,7 @@ void main() {
     // ---- §4 launch animation (preview from the settings card) -------------------
     // A cold start is covered by launch_glass_test.dart; here the preview
     // button's path, held at the condensing frame.
-    await tester.tap(find.text('存储与内容包').first); // the sidebar entry
+    await tester.tap(settingsEntry);
     await settle(500);
     LaunchGlass.debugHoldMs.value = 500;
     LaunchGlass.preview();
@@ -303,7 +306,7 @@ void main() {
     await tester.tap(find.text('今日一画'));
     await settle(800);
     await shot('12_today_graphite');
-    await tester.tap(find.text('存储与内容包'));
+    await tester.tap(settingsEntry);
     await settle(400);
     await tester.tap(find.text('夜展'));
     await settle(400);
