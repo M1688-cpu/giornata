@@ -1,0 +1,9 @@
+{"bundle": "Giornata", "bg": "#E9E9E6", "bg_dark": "#2A2A2D",
+ "groups": [
+  {"name": "label", "specular": true, "shadow": "neutral", "shadow_opacity": 0.4,
+   "layers": [{"file": "layer-dot.svg", "name": "accent-dot", "dark": "#E8785D", "tinted": "#9A9A9A"},
+              {"file": "layer-text.svg", "name": "label-text", "glass": false, "dark": "#4A4A4E", "tinted": "#6A6A6A"},
+              {"file": "layer-card.svg", "name": "label-card", "dark": "#EDEDED", "tinted": "#FFFFFF"}]},
+  {"name": "painting", "specular": true, "shadow": "neutral", "shadow_opacity": 0.5,
+   "layers": [{"file": "layer-painting.svg", "name": "painting", "tinted": "#4A4A4A"}]}
+ ]}

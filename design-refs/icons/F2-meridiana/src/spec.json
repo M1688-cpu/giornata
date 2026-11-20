@@ -1,0 +1,58 @@
+{
+ "bundle": "Giornata",
+ "bg": "#E2C49A",
+ "bg_dark": "#1E1610",
+ "groups": [
+  {
+   "name": "sun",
+   "specular": true,
+   "shadow": "layer-color",
+   "shadow_opacity": 0.5,
+   "layers": [
+    {
+     "file": "layer-sun.svg",
+     "name": "sun",
+     "dark": "#E8785D",
+     "tinted": "#BDBDBD"
+    }
+   ]
+  },
+  {
+   "name": "gnomon",
+   "specular": true,
+   "shadow": "neutral",
+   "shadow_opacity": 0.6,
+   "layers": [
+    {
+     "file": "layer-gnomon.svg",
+     "name": "gnomon",
+     "dark": "#E9DCC6",
+     "tinted": "#FFFFFF"
+    }
+   ]
+  },
+  {
+   "name": "dial",
+   "specular": false,
+   "shadow": "none",
+   "shadow_opacity": 0,
+   "layers": [
+    {
+     "file": "layer-shadow.svg",
+     "name": "shadow",
+     "glass": false,
+     "dark": "#000000",
+     "tinted": "#3A3A3A",
+     "opacity": 0.55
+    },
+    {
+     "file": "layer-lines.svg",
+     "name": "hour-lines",
+     "glass": false,
+     "dark": "#C9A273",
+     "tinted": "#FFFFFF"
+    }
+   ]
+  }
+ ]
+}

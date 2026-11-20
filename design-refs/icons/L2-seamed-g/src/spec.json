@@ -1,0 +1,7 @@
+{"bundle": "Giornata", "bg": "#EFE9DF", "bg_dark": "#161412",
+ "groups": [
+  {"name": "today", "specular": true, "shadow": "layer-color", "shadow_opacity": 0.5,
+   "layers": [{"file": "layer-today.svg", "name": "today", "dark": "#E8785D", "tinted": "#9C9C9C"}]},
+  {"name": "days", "specular": true, "shadow": "neutral", "shadow_opacity": 0.5,
+   "layers": [{"file": "layer-days.svg", "name": "days", "dark": "#ECE6DC", "tinted": "#FFFFFF"}]}
+ ]}

@@ -1,0 +1,10 @@
+{"bundle": "Giornata", "bg": "#B9A98F", "bg_dark": "#141210",
+ "groups": [
+  {"name": "sun", "specular": true, "shadow": "layer-color", "shadow_opacity": 0.5,
+   "layers": [{"file": "layer-sun.svg", "name": "sun", "dark": "#E8785D", "tinted": "#8A8A8A"}]},
+  {"name": "plaster", "specular": true, "shadow": "neutral", "shadow_opacity": 0.35,
+   "layers": [{"file": "layer-plaster-1.svg", "name": "sky-left", "dark": "#3B352D"},
+              {"file": "layer-plaster-2.svg", "name": "sky-right", "dark": "#332E27"},
+              {"file": "layer-plaster-3.svg", "name": "ground-left", "dark": "#2D2923"},
+              {"file": "layer-plaster-4.svg", "name": "ground-right", "dark": "#37322A"}]}
+ ]}
