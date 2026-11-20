@@ -216,7 +216,7 @@ void main() {
     await tester.tap(settingsEntry);
     await settle(600);
     await shot('10_storage');
-    SettingsPage.reveal(SettingsAnchor.intro); // what Day Art › 设置… (⌘,) does
+    SettingsPage.reveal(SettingsAnchor.intro); // what Giornata › 设置… (⌘,) does
     await settle(700);
     await shot('10b_settings_card');
 

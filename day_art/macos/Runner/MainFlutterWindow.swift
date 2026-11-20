@@ -4,7 +4,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import Vision
 
-/// Day Art main window.
+/// Giornata main window.
 ///
 /// - Full-size content view with a transparent title bar so the traffic
 ///   lights float over the sidebar (plan §2.3).
@@ -58,7 +58,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     styleMask.insert(.fullSizeContentView)
     titlebarAppearsTransparent = true
     titleVisibility = .hidden
-    title = "Day Art"
+    title = "Giornata"
     minSize = NSSize(width: 720, height: 520)
     collectionBehavior.insert(.fullScreenPrimary)
     setContentSize(NSSize(width: 1280, height: 800))

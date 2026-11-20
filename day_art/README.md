@@ -1,4 +1,6 @@
-# Day Art（macOS 先行）
+# Giornata（macOS 先行）
+
+2026-11-19 起应用名为 Giornata（原 Day Art）。包名 `day_art`、Bundle ID `art.dayart.dayArt`、沙盒数据库 `day_art.sqlite` 和 `DayArt*` 类名不变，沙盒里的收藏与笔记因此保留；中文名待定。
 
 按 [Set A「展墙」细化规划](../Day_Art_SetA_Plan.md)、[开场规划第 2 版](../Day_Art_Intro_Plan.md) 与 [设置页与主题规划第 3 版](../Day_Art_Settings_Theme_Plan.md) 实现的 Flutter 应用。本期只做 macOS；Android 平板之后用 `flutter create --platforms=android .` 加入。
 
@@ -19,10 +21,10 @@ TOUR_SCREEN=1 ./tool/tour.sh build/glass-probe integration_test/glass_probe_test
 TOUR_FRAME="1280 610 1280 800" ./tool/tour.sh …           # 测试窗口开在指定位置（AppKit 坐标），结束后恢复原窗口位置
 node ../design-refs/tools/theme-build.mjs --dart          # 改主题后重新生成 lib/theme/artist_palettes.g.dart（只改脚本的 FINAL 表，规划 §4.5）
 dart run tool/make_focus_assets.dart                      # 由 design-refs/intro-data.js 重新生成 assets/focus/*.json
-flutter build macos --release                             # 给负责人试用的包：build/macos/Build/Products/Release/day_art.app
+flutter build macos --release                             # 给负责人试用的包：build/macos/Build/Products/Release/Giornata.app
 ```
 
-集成测试与正式 App 共用沙盒：走查开始时记下设置项（`integration_test/prefs_snapshot.dart`）和用户表（`db_snapshot.dart`），结束时原样恢复。`tool/tour.sh` 只截最新启动的 `day_art` 进程的窗口，负责人自己开着的 Day Art 不受影响。
+集成测试与正式 App 共用沙盒：走查开始时记下设置项（`integration_test/prefs_snapshot.dart`）和用户表（`db_snapshot.dart`），结束时原样恢复。`tool/tour.sh` 只截最新启动的 `Giornata` 进程的窗口，负责人自己开着的 Giornata 不受影响。
 
 工程从 2026-11-13 起是 git 仓库（项目根），设置规划每一步一个提交，可按步回退。
 

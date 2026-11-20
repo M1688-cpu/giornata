@@ -76,7 +76,7 @@ class _DayArtAppState extends State<DayArtApp> {
     _navKey.currentState?.push(introRouteFor(art, reduceMotion: _reduceMotion));
   }
 
-  /// Day Art › 设置… (⌘,): the settings page, scrolled to 每日一画.
+  /// Giornata › 设置… (⌘,): the settings page, scrolled to 每日一画.
   void _openSettings() {
     s.go(Section.settings);
     SettingsPage.reveal(SettingsAnchor.intro);
@@ -112,7 +112,7 @@ class _DayArtAppState extends State<DayArtApp> {
           listenable: s,
           builder: (context, _) => _menuBar(
             child: MaterialApp(
-              title: 'Day Art',
+              title: 'Giornata',
               debugShowCheckedModeBanner: false,
               navigatorKey: _navKey,
               theme: buildTheme(s.palette),
@@ -148,7 +148,7 @@ class _DayArtAppState extends State<DayArtApp> {
 
     return PlatformMenuBar(
       menus: [
-        PlatformMenu(label: 'Day Art', menus: [
+        PlatformMenu(label: 'Giornata', menus: [
           const PlatformMenuItemGroup(members: [
             PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
           ]),

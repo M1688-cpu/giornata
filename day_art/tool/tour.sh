@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs an integration test (default integration_test/tour_test.dart) on
-# macOS and screenshots the Day Art window at every step into the given
+# macOS and screenshots the Giornata window at every step into the given
 # folder (default: build/tour). Extra arguments go to `flutter test`.
 #   tool/tour.sh build/tour
 #   tool/tour.sh build/glass integration_test/launch_glass_test.dart --dart-define=GLASS_PALETTE=night
@@ -27,7 +27,7 @@ import CoreGraphics
 let pid = CommandLine.arguments.count > 1 ? Int(CommandLine.arguments[1]) : nil
 let opts = CGWindowListOption(arrayLiteral: .optionOnScreenOnly, .excludeDesktopElements)
 if let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] {
-  for w in list where (w[kCGWindowOwnerName as String] as? String) == "day_art" && (w[kCGWindowLayer as String] as? Int) == 0
+  for w in list where (w[kCGWindowOwnerName as String] as? String) == "Giornata" && (w[kCGWindowLayer as String] as? Int) == 0
     && (pid == nil || (w[kCGWindowOwnerPID as String] as? Int) == pid) {
     let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
     func n(_ k: String) -> Int { Int((b[k] as? Double) ?? Double(b[k] as? Int ?? 0)) }
@@ -60,8 +60,8 @@ while kill -0 $TEST_PID 2>/dev/null; do
   for req in "$HANDSHAKE"/req_*; do
     [ -e "$req" ] || continue
     name="${req##*/req_}"
-    # The newest day_art process is the test build, not an open copy.
-    set -- $("$WINID" "$(pgrep -n -x day_art)")
+    # The newest Giornata process is the test build, not an open copy.
+    set -- $("$WINID" "$(pgrep -n -x Giornata)")
     if [ -n "$1" ] && [ "${name#vid_}" != "$name" ]; then
       screencapture -x -v -V3 -R"$2,$3,$4,$5" "$OUT/${name#vid_}.mov" >/dev/null 2>&1 &
       sleep 1
