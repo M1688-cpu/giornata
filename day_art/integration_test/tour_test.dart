@@ -183,19 +183,19 @@ void main() {
     await toolbar('sidebar');
 
     // Gallery.
-    await tester.tap(find.text('画库').first);
+    await tester.tap(find.text('画廊').first);
     await settle(800);
     await shot('06_gallery');
 
     // History: one entry per slot (§3.2).
-    await tester.tap(find.text('历史').first);
+    await tester.tap(find.text('足迹').first);
     await settle(500);
     await tester.tap(find.text('每日一画'));
     await settle(700);
     await shot('06b_history_daily');
 
     // Open an artwork from the gallery and zoom.
-    await tester.tap(find.text('画库').first);
+    await tester.tap(find.text('画廊').first);
     await settle(600);
     await tester.tap(find.text('夜游者').first);
     await settle(800);
@@ -307,7 +307,7 @@ void main() {
     // ---- palettes and window sizes ----------------------------------------------
     await tester.tap(find.text('石墨'));
     await settle(600);
-    await tester.tap(find.text('画库').first);
+    await tester.tap(find.text('画廊').first);
     await settle(800);
     await shot('11_gallery_graphite');
     await tester.tap(find.text('今日一画'));

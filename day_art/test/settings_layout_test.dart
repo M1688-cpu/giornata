@@ -53,7 +53,7 @@ void main() {
         '外观', '每日一画', '导入与导出', '存储',
         '开场', '每幅新画播放一次', '启动动画', '没有开场时播放',
         '换画频率', '下一幅 18:00', '预览', '重播开场',
-        '导入作品', '复制进画库 · 离线可看', '选择文件夹…', '选择图片…',
+        '导入作品', '复制进画廊 · 离线可看', '选择文件夹…', '选择图片…',
         '从照片导入', '备份', '收藏、笔记与历史',
         '本机内容', '内置 0 幅 · 导入 0 幅', '数据目录',
         '官方样本库', '断点续传 · 逐个校验', 'AI 整理', '自备服务 · 起草题名与介绍',
@@ -67,7 +67,7 @@ void main() {
       }
       expect(find.textContaining('当前这幅'), findsNothing);
       expect(find.textContaining('。'), findsNothing, reason: 'notes carry no full stop');
-      for (final note in ['每幅新画播放一次', '没有开场时播放', '下一幅 18:00', '复制进画库 · 离线可看',
+      for (final note in ['每幅新画播放一次', '没有开场时播放', '下一幅 18:00', '复制进画廊 · 离线可看',
           '收藏、笔记与历史', '断点续传 · 逐个校验', '自备服务 · 起草题名与介绍']) {
         // Within the §6.1 upper bounds (characters without spaces).
         expect(note.replaceAll(' ', '').length, lessThanOrEqualTo(20), reason: note);

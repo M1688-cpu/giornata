@@ -106,6 +106,13 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
           (0xFF << 24) | (Int(round(c.redComponent * 255)) << 16)
           | (Int(round(c.greenComponent * 255)) << 8) | Int(round(c.blueComponent * 255))
         result(["launchWall": argb])
+      case "debugKeyEquivalent":  // fix_check_test: a real ⌘-key through the main menu
+        let key = (call.arguments as? [String: Any])?["key"] as? String ?? "f"
+        let event = NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+          windowNumber: self.windowNumber, context: nil, characters: key,
+          charactersIgnoringModifiers: key, isARepeat: false, keyCode: 3)
+        result(event.map { NSApp.mainMenu?.performKeyEquivalent(with: $0) ?? false } ?? false)
       case "glassDebug":  // used by integration_test/glass_probe_test.dart
         result(GlassHostView.debugFrames(in: self.contentView))
       case "showMenu":  // settings plan §7.2
@@ -298,7 +305,8 @@ final class GlassViewFactory: NSObject, FlutterPlatformViewFactory {
   func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
     let a = args as? [String: Any] ?? [:]
     return GlassHostView(
-      radius: CGFloat(a["radius"] as? Double ?? 16), dark: a["dark"] as? Bool ?? false)
+      radius: CGFloat(a["radius"] as? Double ?? 16), dark: a["dark"] as? Bool ?? false,
+      inset: CGFloat(a["inset"] as? Double ?? 0))
   }
 
   func createArgsCodec() -> (NSObjectProtocol & FlutterMessageCodec)? {
@@ -309,16 +317,35 @@ final class GlassViewFactory: NSObject, FlutterPlatformViewFactory {
 final class GlassHostView: NSView {
   private static let all = NSHashTable<GlassHostView>.weakObjects()
 
-  init(radius: CGFloat, dark: Bool) {
+  private let inset: CGFloat
+  private var glass: NSView?
+
+  /// `inset`: Dart makes this view larger than the capsule on every side so
+  /// the glass rim and shadow are not clipped at the view edge; the glass
+  /// itself sits that far in, exactly on the Flutter capsule.
+  init(radius: CGFloat, dark: Bool, inset: CGFloat) {
+    self.inset = inset
     super.init(frame: .zero)
     appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    wantsLayer = true
+    layer?.masksToBounds = false
     if #available(macOS 26.0, *) {
       let glass = NSGlassEffectView(frame: bounds)
-      glass.autoresizingMask = [.width, .height]
       glass.cornerRadius = radius
       addSubview(glass)
+      self.glass = glass
     }
     Self.all.add(self)
+  }
+
+  override func layout() {
+    super.layout()
+    glass?.frame = bounds.insetBy(dx: inset, dy: inset)
+  }
+
+  override func setFrameSize(_ newSize: NSSize) {
+    super.setFrameSize(newSize)
+    glass?.frame = bounds.insetBy(dx: inset, dy: inset)
   }
 
   required init?(coder: NSCoder) { fatalError("not used") }
@@ -331,7 +358,7 @@ final class GlassHostView: NSView {
     guard let content else { return [] }
     return all.allObjects.compactMap { v in
       guard v.window != nil else { return nil }
-      let r = v.convert(v.bounds, to: content)
+      let r = v.convert(v.bounds.insetBy(dx: v.inset, dy: v.inset), to: content)
       let top = content.isFlipped ? r.minY : content.bounds.height - r.maxY
       return [r.minX, top, r.width, r.height].map(Double.init)
     }
@@ -755,7 +782,7 @@ final class DayArtToolbar: NSObject, NSToolbarDelegate {
     setText(.date, s["dateLabel"] as? String ?? "")
     items[.prev]?.isEnabled = s["canPrev"] as? Bool ?? false
     items[.next]?.isEnabled = s["canNext"] as? Bool ?? false
-    setText(.backTitle, s["backLabel"] as? String ?? "画库")
+    setText(.backTitle, s["backLabel"] as? String ?? "画廊")
     setText(.zoom, s["zoomLabel"] as? String ?? "适合", mono: true)
     items[.zoomOut]?.isEnabled = s["canZoomOut"] as? Bool ?? false
     items[.zoomIn]?.isEnabled = s["canZoomIn"] as? Bool ?? false

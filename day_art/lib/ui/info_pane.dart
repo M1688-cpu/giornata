@@ -263,7 +263,7 @@ Future<void> showRemoveDialog(BuildContext context, Artwork art) {
   final s = AppScope.read(context);
   return showDayDialog<void>(
     context,
-    title: '从画库移除',
+    title: '从画廊移除',
     body: (ctx) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('移除「${art.title}」及其复制进 App 的图片、收藏与笔记。原文件不受影响。此操作无法撤销。'),
       const SizedBox(height: 16),

@@ -68,6 +68,23 @@ class ViewerCommands {
     if (v == null || box == null || !box.hasSize || v._fitRect.isEmpty) return null;
     return v._fitRect.shift(box.localToGlobal(Offset.zero));
   }
+
+  /// The image as shown now (zoom and pan included), in window coordinates.
+  static Rect? shownRectGlobal() {
+    final fit = fitRectGlobal();
+    final v = _active;
+    if (fit == null || v == null) return null;
+    final box = v.context.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset.zero);
+    return MatrixUtils.transformRect(v._tc.value, v._fitRect).shift(origin);
+  }
+
+  /// The viewer's own area (the wall), in window coordinates.
+  static Rect? viewportGlobal() {
+    final box = _active?.context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
 }
 
 /// Top of the fit area (toolbar 16 + 32 + 16).

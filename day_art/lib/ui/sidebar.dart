@@ -3,9 +3,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_state.dart';
-import '../data/samples.dart';
 import '../platform/mac_window.dart';
 import '../theme/tokens.dart';
+import 'glass.dart';
 import 'icons.dart';
 import 'widgets.dart';
 
@@ -33,17 +33,15 @@ class _SidebarState extends State<Sidebar> {
     if (s.searchQuery.isEmpty && _search.text.isNotEmpty) _search.clear();
 
     final current = s.section;
-    Widget nav(Section sec, DIcon icon, String label, {int? count}) => _NavItem(
-          icon: icon,
-          label: label,
-          count: count,
-          selected: current == sec && (sec != Section.today || s.openedArtworkId == null),
-          onTap: () {
-            if (sec == Section.today) s.showToday();
-            if (sec != Section.gallery) s.setSearch('');
-            s.go(sec);
-          },
-        );
+    bool isSelected(Section sec) => current == sec && (sec != Section.today || s.openedArtworkId == null);
+    final entries = <(Section, DIcon, String, int?)>[
+      (Section.today, DIcon.sun, '今日一画', null),
+      (Section.gallery, DIcon.grid, '画廊', s.artworks.length),
+      (Section.favorites, DIcon.heart, '收藏', s.favorites.length),
+      (Section.notes, DIcon.note, '笔记', s.notes.length),
+      (Section.history, DIcon.clock, '足迹', null),
+      (Section.settings, DIcon.settings, '设置', null),
+    ];
 
     return Container(
       decoration: BoxDecoration(
@@ -73,42 +71,30 @@ class _SidebarState extends State<Sidebar> {
                 focusNode: widget.searchFocus,
                 hint: '搜索',
                 prefix: DayIcon(DIcon.search, size: 16, color: c.t3),
-                suffix: Text('⌘K', style: DayArtType.monoStyle(11, c.t3)),
                 onChanged: s.setSearch,
                 glass: true,
               ),
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
                 children: [
-                  const _Label('浏览'),
-                  nav(Section.today, DIcon.sun, '今日一画'),
-                  nav(Section.gallery, DIcon.grid, '画库', count: s.artworks.length),
-                  nav(Section.favorites, DIcon.heart, '收藏', count: s.favorites.length),
-                  nav(Section.notes, DIcon.note, '笔记', count: s.notes.length),
-                  nav(Section.history, DIcon.clock, '历史'),
-                  const SizedBox(height: 24),
-                  nav(Section.settings, DIcon.settings, '设置'),
-                ],
-              ),
-            ),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              padding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    DayIcon(DIcon.ok, size: 16, color: c.t2),
-                    const SizedBox(width: 8),
-                    Text('已离线可用', style: TextStyle(fontSize: 12, height: 16 / 12, color: c.t2)),
-                  ]),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$samplePackLabel · ${s.artworks.length} 幅',
-                    style: DayArtType.monoStyle(12, c.t3),
+                  _NavGroup(
+                    selected: entries.indexWhere((e) => isSelected(e.$1)),
+                    children: [
+                      for (final (sec, icon, label, count) in entries)
+                        _NavItem(
+                          icon: icon,
+                          label: label,
+                          count: count,
+                          selected: isSelected(sec),
+                          onTap: () {
+                            if (sec == Section.today) s.showToday();
+                            if (sec != Section.gallery) s.setSearch('');
+                            s.go(sec);
+                          },
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -120,15 +106,102 @@ class _SidebarState extends State<Sidebar> {
   }
 }
 
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-  final String text;
+/// The nav rows over one Liquid Glass lens that slides to the selected row.
+/// The leading edge runs ahead and the trailing edge catches up, so the lens
+/// stretches on the way and narrows a touch, like a drop, then settles.
+class _NavGroup extends StatefulWidget {
+  const _NavGroup({required this.selected, required this.children});
+
+  /// Index of the selected row; -1 hides the lens.
+  final int selected;
+  final List<Widget> children;
+
+  static const pitch = DayArtShapes.controlHeight + _NavItem.gap;
+
+  /// The glass lens (tests read its rect).
+  static const lensKey = ValueKey('nav-lens');
+
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 24, 8, 8),
-        child: Text(text,
-            style: TextStyle(fontSize: 12, height: 16 / 12, color: DayArtColors.of(context).t3)),
-      );
+  State<_NavGroup> createState() => _NavGroupState();
+}
+
+class _NavGroupState extends State<_NavGroup> with SingleTickerProviderStateMixin {
+  static const _h = DayArtShapes.controlHeight;
+  static const _lead = Cubic(.2, .8, .25, 1.06);
+  static const _trail = Cubic(.5, 0, .2, 1);
+
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 440), value: 1);
+
+  /// Lens edges when the current move started, and where it is going.
+  late double _fromTop = _rowTop(widget.selected), _fromBottom = _fromTop + _h;
+  late double _toTop = _fromTop;
+
+  static double _rowTop(int i) => i < 0 ? 0 : i * _NavGroup.pitch;
+
+  @override
+  void didUpdateWidget(_NavGroup old) {
+    super.didUpdateWidget(old);
+    if (widget.selected == old.selected || widget.selected < 0) return;
+    if (old.selected < 0) {
+      // Appearing: in place, no travel.
+      _fromTop = _toTop = _rowTop(widget.selected);
+      _fromBottom = _fromTop + _h;
+      _c.value = 1;
+      return;
+    }
+    // Retarget from wherever the lens is now (clicks mid-move stay smooth).
+    final (top, bottom) = _edges();
+    _fromTop = top;
+    _fromBottom = bottom;
+    _toTop = _rowTop(widget.selected);
+    _c.forward(from: 0);
+  }
+
+  (double, double) _edges() {
+    final t = _c.value;
+    final down = _toTop >= _fromTop;
+    final top = lerpDouble(_fromTop, _toTop, (down ? _trail : _lead).transform(t));
+    final bottom = lerpDouble(_fromBottom, _toTop + _h, (down ? _lead : _trail).transform(t));
+    return (top, bottom);
+  }
+
+  static double lerpDouble(double a, double b, double t) => a + (b - a) * t;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(children: [
+      AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final (top, bottom) = _edges();
+          final stretch = (bottom - top - _h).clamp(0.0, double.infinity);
+          final squeeze = (stretch * 0.05).clamp(0.0, 4.0);
+          return Positioned(
+            top: top,
+            height: bottom - top,
+            left: squeeze,
+            right: squeeze,
+            child: IgnorePointer(
+              key: _NavGroup.lensKey,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 160),
+                opacity: widget.selected < 0 ? 0 : 1,
+                child: const NativeGlass(child: SizedBox.expand()),
+              ),
+            ),
+          );
+        },
+      ),
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+    ]);
+  }
 }
 
 class _NavItem extends StatefulWidget {
@@ -145,6 +218,8 @@ class _NavItem extends StatefulWidget {
   final VoidCallback onTap;
   final int? count;
 
+  static const gap = 2.0;
+
   @override
   State<_NavItem> createState() => _NavItemState();
 }
@@ -157,7 +232,7 @@ class _NavItemState extends State<_NavItem> {
     final c = DayArtColors.of(context);
     final sel = widget.selected;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: _NavItem.gap),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
@@ -167,12 +242,10 @@ class _NavItemState extends State<_NavItem> {
             duration: const Duration(milliseconds: 120),
             height: DayArtShapes.controlHeight,
             padding: const EdgeInsets.symmetric(horizontal: 10),
+            // The selected row shows the group's glass lens through it.
             decoration: ShapeDecoration(
-              color: sel ? c.sideSel : (_hover ? c.line : Colors.transparent),
-              shape: DayArtShapes.control(side: sel ? BorderSide(color: c.line) : BorderSide.none),
-              shadows: sel
-                  ? [BoxShadow(color: c.glassHighlight, offset: const Offset(0, -0.5), spreadRadius: -0.5)]
-                  : null,
+              color: !sel && _hover ? c.line : Colors.transparent,
+              shape: DayArtShapes.control(),
             ),
             child: Row(children: [
               DayIcon(widget.icon, color: sel ? c.t1 : c.t2),

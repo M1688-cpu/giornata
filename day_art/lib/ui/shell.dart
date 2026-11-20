@@ -12,6 +12,7 @@ import 'icons.dart';
 import 'info_pane.dart';
 import 'intro.dart';
 import 'launch_glass.dart';
+import 'open_flight.dart';
 import 'pages.dart';
 import 'pane_controller.dart';
 import 'sidebar.dart';
@@ -33,6 +34,17 @@ class _ShellState extends State<Shell> {
   static const _curve = Curves.easeOutCubic;
   final _sidebarKey = GlobalKey();
 
+  /// Last artwork in the viewer: the info pane keeps showing its label while
+  /// it slides away after the viewer closes.
+  Artwork? _lastViewerArt;
+
+  /// Artwork of the inline info pane on the previous build.
+  Artwork? _inlineArt;
+
+  /// Copy of the inline info pane sliding out over a list page (see build).
+  Artwork? _exitArt;
+  int _exitSerial = 0;
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
@@ -49,9 +61,20 @@ class _ShellState extends State<Shell> {
       final sidebarFloating = panes.sidebarExpanded && panes.sidebarOverlay;
       final infoFloating = showInfo && panes.infoExpanded && panes.infoOverlay;
 
+      // Leaving the viewer with the info pane inline: the inline pane goes at
+      // once, so the list page lays out at its final width from the first
+      // frame (no reflow while the pane closes), and a copy of the pane
+      // slides out over it.
+      if (!showInfo && _inlineArt != null) {
+        _exitArt = _inlineArt;
+        _exitSerial++;
+      }
+      _inlineArt = infoInline ? viewerArt : null;
+      if (viewerArt != null) _lastViewerArt = viewerArt;
+
       // During the intro exit both panes slide in 24 pt and fade (§5.1).
       final sidebar = _IntroReveal(dx: -24, child: Sidebar(key: _sidebarKey, searchFocus: widget.searchFocus));
-      final info = _IntroReveal(dx: 24, child: InfoPane(artwork: viewerArt));
+      final info = _IntroReveal(dx: 24, child: InfoPane(artwork: viewerArt ?? _lastViewerArt));
 
       return ColoredBox(
         color: c.bg,
@@ -68,9 +91,16 @@ class _ShellState extends State<Shell> {
               width: infoInline ? DayArtSizes.infoWidth : 0,
               fullWidth: DayArtSizes.infoWidth,
               alignment: Alignment.centerLeft,
+              animate: showInfo,
               child: panes.infoOverlay ? const SizedBox() : info,
             ),
           ]),
+          if (_exitArt case final art?)
+            _InfoExit(
+              key: ValueKey(_exitSerial),
+              onDone: () => setState(() => _exitArt = null),
+              child: InfoPane(artwork: art),
+            ),
 
           // Scrim that closes overlay panes.
           if (sidebarFloating || infoFloating)
@@ -149,9 +179,9 @@ class _ShellState extends State<Shell> {
       canNext: s.nextSlot != null,
       backLabel: switch (s.section) {
         Section.favorites => '收藏',
-        Section.history => '历史',
+        Section.history => '足迹',
         Section.notes => '笔记',
-        _ => '画库',
+        _ => '画廊',
       },
       zoomLabel: status?.zoomLabel ?? '适合',
       canZoomIn: status?.canZoomIn ?? false,
@@ -167,7 +197,7 @@ class _ShellState extends State<Shell> {
             symbol: 'folder', icon: DIcon.folder, enabled: art?.isUserImport == true && original != null),
         if (art?.isUserImport == true) ...[
           const ToolbarMenuItem.separator(),
-          const ToolbarMenuItem('remove', '从画库移除…', symbol: 'trash', icon: DIcon.trash),
+          const ToolbarMenuItem('remove', '从画廊移除…', symbol: 'trash', icon: DIcon.trash),
         ],
       ],
     );
@@ -183,7 +213,7 @@ class _ShellState extends State<Shell> {
       case 'info':
         panes.toggleInfo();
       case 'back':
-        s.closeArtwork();
+        OpenFlight.back(context, s.closeArtwork);
       case 'prev':
         if (s.previousSlot case final k?) s.showSlot(k);
       case 'next':
@@ -270,15 +300,24 @@ class _IntroReveal extends StatelessWidget {
 /// Width-animated inline pane; the child keeps its full width so its content
 /// does not reflow during the animation.
 class _AnimatedPane extends StatelessWidget {
-  const _AnimatedPane({required this.width, required this.fullWidth, required this.alignment, required this.child});
+  const _AnimatedPane({
+    required this.width,
+    required this.fullWidth,
+    required this.alignment,
+    required this.child,
+    this.animate = true,
+  });
   final double width;
   final double fullWidth;
   final Alignment alignment;
   final Widget child;
 
+  /// False jumps to [width] at once.
+  final bool animate;
+
   @override
   Widget build(BuildContext context) => AnimatedContainer(
-        duration: PaneLayoutController.animation,
+        duration: animate ? PaneLayoutController.animation : Duration.zero,
         curve: Curves.easeOutCubic,
         width: width,
         child: ClipRect(
@@ -287,6 +326,48 @@ class _AnimatedPane extends StatelessWidget {
             minWidth: fullWidth,
             maxWidth: fullWidth,
             child: child,
+          ),
+        ),
+      );
+}
+
+/// The inline info pane leaving with the viewer: slides out to the right
+/// over the list page, which already has the full width.
+class _InfoExit extends StatefulWidget {
+  const _InfoExit({super.key, required this.child, required this.onDone});
+  final Widget child;
+  final VoidCallback onDone;
+
+  @override
+  State<_InfoExit> createState() => _InfoExitState();
+}
+
+class _InfoExitState extends State<_InfoExit> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: PaneLayoutController.animation)
+    ..addStatusListener((st) {
+      if (st == AnimationStatus.completed) widget.onDone();
+    })
+    ..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+        top: 0,
+        bottom: 0,
+        right: 0,
+        width: DayArtSizes.infoWidth,
+        child: IgnorePointer(
+          child: ClipRect(
+            child: SlideTransition(
+              position: Tween(begin: Offset.zero, end: const Offset(1, 0))
+                  .animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic)),
+              child: widget.child,
+            ),
           ),
         ),
       );

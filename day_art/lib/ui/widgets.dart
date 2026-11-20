@@ -164,70 +164,30 @@ class HungArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = cacheWidth == null ? image : ResizeImage(image, width: cacheWidth, policy: ResizeImagePolicy.fit);
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        boxShadow: [
-          BoxShadow(color: Color(0x40000000), offset: Offset(0, 1), blurRadius: 2),
-          BoxShadow(color: Color(0x2E000000), offset: Offset(0, 16), blurRadius: 40),
-        ],
-      ),
-      child: Image(
-        image: provider,
-        fit: BoxFit.fill,
-        filterQuality: FilterQuality.medium,
-        gaplessPlayback: true,
-        errorBuilder: (context, _, _) => ColoredBox(
-          color: DayArtColors.of(context).s2,
-          child: Center(child: DayIcon(DIcon.image, color: DayArtColors.of(context).t3)),
-        ),
-      ),
-    );
-  }
-}
-
-/// Dashed outline in the container shape (gallery placeholder card).
-class DashedContainer extends StatelessWidget {
-  const DashedContainer({super.key, required this.child, this.onTap});
-  final Widget child;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = DayArtColors.of(context);
-    return MouseRegion(
-      cursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
-        onTap: onTap,
-        child: CustomPaint(
-          painter: _DashPainter(c.t3.withValues(alpha: 0.35), DayArtShapes.container()),
-          child: child,
-        ),
+    return Image(
+      image: provider,
+      fit: BoxFit.fill,
+      filterQuality: FilterQuality.medium,
+      gaplessPlayback: true,
+      // The shadow arrives with the pixels: a box sized before its image
+      // decodes would otherwise show an empty shadow.
+      frameBuilder: (context, child, frame, sync) => frame == null && !sync
+          ? child
+          : DecoratedBox(
+              decoration: const BoxDecoration(
+                boxShadow: [
+                  BoxShadow(color: Color(0x40000000), offset: Offset(0, 1), blurRadius: 2),
+                  BoxShadow(color: Color(0x2E000000), offset: Offset(0, 16), blurRadius: 40),
+                ],
+              ),
+              child: child,
+            ),
+      errorBuilder: (context, _, _) => ColoredBox(
+        color: DayArtColors.of(context).s2,
+        child: Center(child: DayIcon(DIcon.image, color: DayArtColors.of(context).t3)),
       ),
     );
   }
-}
-
-class _DashPainter extends CustomPainter {
-  _DashPainter(this.color, this.shape);
-  final Color color;
-  final ShapeBorder shape;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = shape.getOuterPath((Offset.zero & size).deflate(0.5));
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final m in path.computeMetrics()) {
-      for (var d = 0.0; d < m.length; d += 8) {
-        canvas.drawPath(m.extractPath(d, d + 4), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashPainter old) => old.color != color;
 }
 
 /// Popover anchored under [anchor] (calendar, "more" menu).
@@ -584,6 +544,11 @@ class DaySegmented<T> extends StatelessWidget {
 /// On/off switch drawn at the system NSSwitch size (54 × 24 pt, measured on
 /// macOS 27.2) with the theme accent as the "on" track — NSSwitch can only
 /// take the system accent (settings plan §7.3, default D5).
+///
+/// Like the system switch it can be dragged: press and slide the knob, and
+/// it settles on the nearer side when released. While pressed the knob
+/// swells into a Liquid Glass lens (the track shows through it); at rest it
+/// is the opaque white knob.
 class DaySwitch extends StatefulWidget {
   const DaySwitch({super.key, required this.value, required this.onChanged});
   final bool value;
@@ -591,71 +556,156 @@ class DaySwitch extends StatefulWidget {
 
   static const size = Size(54, 24);
 
+  /// The track's DecoratedBox (tests read its colour).
+  static const trackKey = ValueKey('day-switch-track');
+
   @override
   State<DaySwitch> createState() => _DaySwitchState();
 }
 
-class _DaySwitchState extends State<DaySwitch> {
-  bool _down = false;
-
+class _DaySwitchState extends State<DaySwitch> with TickerProviderStateMixin {
   static const _inset = 2.0;
   static const _knob = Size(28, 20);
-  static const _stretch = 6.0; // the knob widens while pressed
-  static const _duration = Duration(milliseconds: 160);
+  static const _pressScale = 1.3; // lens size while held
+  static const _travel = 54.0 - 2 * _inset - 28.0;
+
+  /// Knob position, 0 = off (left) … 1 = on (right).
+  late final AnimationController _pos =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: widget.value ? 1 : 0);
+
+  /// 0 = at rest … 1 = held (lens).
+  late final AnimationController _press = AnimationController(vsync: this, duration: const Duration(milliseconds: 160));
+
+  bool _dragging = false;
+
+  bool get _enabled => widget.onChanged != null;
+
+  @override
+  void didUpdateWidget(DaySwitch old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value && !_dragging) _settle(widget.value);
+  }
+
+  @override
+  void dispose() {
+    _pos.dispose();
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _settle(bool on) => _pos.animateTo(on ? 1 : 0, curve: Curves.easeOutCubic);
+
+  void _commit(bool on) {
+    _settle(on);
+    if (on != widget.value) widget.onChanged?.call(on);
+  }
+
+  void _down() {
+    if (_enabled) _press.forward();
+  }
+
+  void _up() {
+    if (!_dragging) _press.reverse();
+  }
+
+  void _dragStart(DragStartDetails _) {
+    _dragging = true;
+    _pos.stop();
+    _press.forward();
+  }
+
+  void _dragUpdate(DragUpdateDetails d) {
+    _pos.value = (_pos.value + d.delta.dx / _travel).clamp(0.0, 1.0);
+  }
+
+  void _dragEnd(DragEndDetails d) {
+    _dragging = false;
+    _press.reverse();
+    final v = d.velocity.pixelsPerSecond.dx;
+    _commit(v.abs() > 200 ? v > 0 : _pos.value >= 0.5);
+  }
+
+  void _dragCancel() {
+    _dragging = false;
+    _press.reverse();
+    _settle(widget.value);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
-    final on = widget.value;
-    final enabled = widget.onChanged != null;
-    final knobW = _knob.width + (_down ? _stretch : 0);
-    final left = on ? DaySwitch.size.width - _inset - knobW : _inset;
+    final enabled = _enabled;
     return Semantics(
-      toggled: on,
+      toggled: widget.value,
       enabled: enabled,
       child: MouseRegion(
         cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: GestureDetector(
-          onTapDown: enabled ? (_) => setState(() => _down = true) : null,
-          onTapCancel: () => setState(() => _down = false),
-          onTapUp: (_) => setState(() => _down = false),
-          onTap: enabled ? () => widget.onChanged!(!on) : null,
-          child: AnimatedOpacity(
-            duration: _duration,
-            opacity: enabled ? 1 : 0.4,
-            child: AnimatedContainer(
-              duration: _duration,
-              curve: Curves.easeOutCubic,
-              width: DaySwitch.size.width,
-              height: DaySwitch.size.height,
-              decoration: ShapeDecoration(
-                color: on ? c.accent : c.s2,
-                shape: DayArtShapes.control(side: BorderSide(color: c.line, width: 0.5)),
-              ),
-              child: Stack(children: [
-                AnimatedPositioned(
-                  duration: _duration,
-                  curve: Curves.easeOutCubic,
-                  left: left,
-                  top: _inset,
-                  width: knobW,
-                  height: _knob.height,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: const Color(0xFFFFFFFF),
-                      shape: DayArtShapes.control(),
-                      shadows: const [
-                        BoxShadow(color: Color(0x33000000), offset: Offset(0, 1), blurRadius: 2),
-                        BoxShadow(color: Color(0x0F000000), spreadRadius: 0.5),
-                      ],
-                    ),
-                  ),
+        child: Listener(
+          onPointerDown: (_) => _down(),
+          onPointerUp: (_) => _up(),
+          onPointerCancel: (_) => _up(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? () => _commit(!widget.value) : null,
+            onHorizontalDragStart: enabled ? _dragStart : null,
+            onHorizontalDragUpdate: enabled ? _dragUpdate : null,
+            onHorizontalDragEnd: enabled ? _dragEnd : null,
+            onHorizontalDragCancel: enabled ? _dragCancel : null,
+            child: Opacity(
+              opacity: enabled ? 1 : 0.4,
+              child: SizedBox.fromSize(
+                size: DaySwitch.size,
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_pos, _press]),
+                  builder: (context, _) => _paint(c),
                 ),
-              ]),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _paint(DayArtColors c) {
+    final p = _pos.value, held = Curves.easeOut.transform(_press.value);
+    // Laid out in the track's own box (no border padding), so the knob's
+    // gap is the same 2 pt on all four sides at either end.
+    final left = _inset + p * _travel;
+    const knobShape = StadiumBorder();
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned.fill(
+        child: DecoratedBox(
+          key: DaySwitch.trackKey,
+          decoration: ShapeDecoration(
+            color: Color.lerp(c.s2, c.accent, p),
+            shape: StadiumBorder(side: BorderSide(color: c.line, width: 0.5)),
+          ),
+        ),
+      ),
+      Positioned(
+        left: left,
+        top: _inset,
+        width: _knob.width,
+        height: _knob.height,
+        child: Transform.scale(
+          scale: 1 + (_pressScale - 1) * held,
+          child: Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+            // The lens: system glass under the knob, revealed while held.
+            if (held > 0) NativeGlass(radius: _knob.height / 2, child: const SizedBox.expand()),
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: Colors.white.withValues(alpha: 1 - 0.85 * held),
+                shape: knobShape,
+                shadows: [
+                  BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.2 * (1 - held)), offset: const Offset(0, 1), blurRadius: 2),
+                  BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.06 + 0.08 * held), blurRadius: 6 * held, spreadRadius: 0.5),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ]);
   }
 }

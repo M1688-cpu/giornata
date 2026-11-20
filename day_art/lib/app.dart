@@ -47,6 +47,7 @@ class _DayArtAppState extends State<DayArtApp> {
     if (_introAtLaunch) IntroPage.prepare();
     IntroPage.visible.addListener(_onIntro);
     _onIntro();
+    HardwareKeyboard.instance.addHandler(_onKey);
   }
 
   /// The shell may not be built under the opaque intro route, so the app
@@ -59,6 +60,7 @@ class _DayArtAppState extends State<DayArtApp> {
   void dispose() {
     MacWindow.state.removeListener(_onWindow);
     IntroPage.visible.removeListener(_onIntro);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     panes.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -82,9 +84,25 @@ class _DayArtAppState extends State<DayArtApp> {
     SettingsPage.reveal(SettingsAnchor.intro);
   }
 
+  /// 文件 › 搜索 (⌘F, as in Finder and Notes). A post-frame callback alone
+  /// never ran when the sidebar was already open: nothing scheduled a frame,
+  /// so the field only took focus after the next unrelated repaint.
   void _focusSearch() {
+    if (IntroPage.visible.value) return;
     if (!panes.sidebarExpanded) panes.toggleSidebar();
     WidgetsBinding.instance.addPostFrameCallback((_) => _searchFocus.requestFocus());
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  static const _searchKey = SingleActivator(LogicalKeyboardKey.keyF, meta: true);
+
+  /// Backstop for ⌘F when the menu item does not take the key equivalent
+  /// (it normally does, and then this never sees the event).
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent || !MacWindow.isMac) return false;
+    if (!_searchKey.accepts(e, HardwareKeyboard.instance)) return false;
+    _focusSearch();
+    return true;
   }
 
   void _prevSlot() {
@@ -170,7 +188,7 @@ class _DayArtAppState extends State<DayArtApp> {
         PlatformMenu(label: '文件', menus: [
           item('导入作品…', const SingleActivator(LogicalKeyboardKey.keyI, meta: true, shift: true),
               () => SettingsPage.open(s, SettingsAnchor.import)),
-          item('搜索', const SingleActivator(LogicalKeyboardKey.keyK, meta: true), _focusSearch),
+          item('搜索', _searchKey, _focusSearch),
         ]),
         PlatformMenu(label: '显示', menus: [
           PlatformMenuItemGroup(members: [

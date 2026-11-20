@@ -90,7 +90,7 @@ void main() {
       final views = find.byType(AppKitView);
       final flutter = [
         for (final e in views.evaluate())
-          tester.getRect(find.byWidget(e.widget)),
+          tester.getRect(find.byWidget(e.widget)).deflate(NativeGlass.bleed),
       ];
       log('$label native=$native flutter=$flutter');
     }
@@ -269,7 +269,7 @@ void main() {
 
     // ---- 7. input and focus --------------------------------------------------
     final sidebar = tester.widget<Sidebar>(find.byType(Sidebar));
-    sidebar.searchFocus.requestFocus(); // what 文件 › 搜索 (⌘K) does
+    sidebar.searchFocus.requestFocus(); // what 文件 › 搜索 (⌘F) does
     await settle(200);
     expect(sidebar.searchFocus.hasFocus, isTrue);
     await tester.enterText(

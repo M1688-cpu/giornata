@@ -125,6 +125,14 @@ class AppState extends ChangeNotifier {
 
   Artwork? byId(String id) => _byId[id];
 
+  /// Widget tests: content without a database.
+  @visibleForTesting
+  void debugSetArtworks(List<Artwork> list) {
+    artworks = list;
+    _byId = {for (final a in list) a.id: a};
+    notifyListeners();
+  }
+
   Future<void> _seedSamples() async {
     final now = DateTime(2026, 11, 12);
     final existing = (await db.loadArtworks()).map((a) => a.id).toSet();

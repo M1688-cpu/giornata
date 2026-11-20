@@ -1,15 +1,19 @@
 // Gallery, favorites and history: justified rows, never cropped (R7).
 
+import 'dart:async';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_state.dart';
+import '../data/import_service.dart';
 import '../data/models.dart';
-import '../data/samples.dart';
 import '../gallery/justified_layout.dart';
 import '../platform/mac_window.dart';
 import '../theme/tokens.dart';
+import 'glass.dart';
 import 'icons.dart';
-import 'pages.dart';
+import 'open_flight.dart';
 import 'widgets.dart';
 
 enum GalleryFilter { all, samples, imports, favorites }
@@ -46,10 +50,30 @@ class _GalleryPageState extends State<GalleryPage> {
   static const _hPad = 32.0;
   static const _header = 120.0;
 
+  // The page is rebuilt after every visit to the viewer: the filter and the
+  // scroll offset (PageStorageKey below) come back from page storage, so the
+  // back flight lands on the tile where it was.
+  String get _storageId => 'gallery-${widget.section.name}';
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() => setState(() {}));
+    final saved = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: _storageId);
+    if (saved case (GalleryFilter f, HistoryView h)) {
+      _filter = f;
+      _history = h;
+    }
+  }
+
+  void _setView({GalleryFilter? filter, HistoryView? history}) {
+    setState(() {
+      _filter = filter ?? _filter;
+      _history = history ?? _history;
+    });
+    PageStorage.maybeOf(context)
+        ?.writeState(context, (_filter, _history), identifier: _storageId);
   }
 
   @override
@@ -96,8 +120,8 @@ class _GalleryPageState extends State<GalleryPage> {
 
   String get _title => switch (widget.section) {
     Section.favorites => '收藏',
-    Section.history => '历史',
-    _ => '画库',
+    Section.history => '足迹',
+    _ => '画廊',
   };
 
   @override
@@ -117,19 +141,36 @@ class _GalleryPageState extends State<GalleryPage> {
         // Wait for pane animations to finish before re-laying out (plan §4.1);
         // window resizes re-lay out every frame.
         if (!panes.animating.value || _layoutWidth == 0) _layoutWidth = width;
+        final config = JustifiedLayoutConfig(
+          width: _layoutWidth,
+          captionHeight: _captionHeight,
+          rowGap: 8,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        );
+        final wantAdd =
+            widget.section == Section.gallery &&
+            _filter != GalleryFilter.favorites &&
+            s.searchQuery.isEmpty;
         final layout = computeJustifiedLayout(
           [for (final e in items) e.art.thumb.aspect],
-          JustifiedLayoutConfig(
-            width: _layoutWidth,
-            captionHeight: _captionHeight,
-            rowGap: 8,
-            devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-          ),
-          wantPlaceholder:
-              widget.section == Section.gallery &&
-              _filter != GalleryFilter.favorites &&
-              s.searchQuery.isEmpty,
+          config,
+          wantPlaceholder: wantAdd,
         );
+        // The ＋ sits in the trailing slot; a full last row puts it at the
+        // start of a row of its own.
+        final addSlot = !wantAdd
+            ? null
+            : layout.placeholder ??
+                  Rect.fromLTWH(
+                    0,
+                    layout.totalHeight + config.effectiveRowGap,
+                    config.targetHeight,
+                    config.targetHeight,
+                  );
+        final gridHeight =
+            addSlot == null || addSlot.bottom < layout.totalHeight
+            ? layout.totalHeight
+            : addSlot.bottom;
 
         final viewTop = _scroll.hasClients ? _scroll.offset - _header : 0.0;
         final viewBottom = viewTop + box.maxHeight + 400;
@@ -144,6 +185,7 @@ class _GalleryPageState extends State<GalleryPage> {
               );
             }
             return CustomScrollView(
+              key: PageStorageKey(_storageId),
               controller: _scroll,
               slivers: [
                 SliverToBoxAdapter(
@@ -196,7 +238,7 @@ class _GalleryPageState extends State<GalleryPage> {
                                 DayChip(
                                   label: label,
                                   selected: _history == v,
-                                  onTap: () => setState(() => _history = v),
+                                  onTap: () => _setView(history: v),
                                 ),
                               ],
                             if (widget.section == Section.gallery)
@@ -210,7 +252,7 @@ class _GalleryPageState extends State<GalleryPage> {
                                     GalleryFilter.favorites => '已收藏',
                                   },
                                   selected: _filter == f,
-                                  onTap: () => setState(() => _filter = f),
+                                  onTap: () => _setView(filter: f),
                                 ),
                               ],
                           ],
@@ -219,7 +261,7 @@ class _GalleryPageState extends State<GalleryPage> {
                     ),
                   ),
                 ),
-                if (items.isEmpty && layout.placeholder == null)
+                if (items.isEmpty && addSlot == null)
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: Center(
@@ -235,7 +277,7 @@ class _GalleryPageState extends State<GalleryPage> {
                     padding: const EdgeInsets.fromLTRB(_hPad, 0, _hPad, 48),
                     sliver: SliverToBoxAdapter(
                       child: SizedBox(
-                        height: layout.totalHeight,
+                        height: gridHeight,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
@@ -253,10 +295,11 @@ class _GalleryPageState extends State<GalleryPage> {
                                   child: _Tile(
                                     art: items[t.index].art,
                                     slot: items[t.index].slot,
+                                    tag: items[t.index].key,
                                     cacheWidth: (t.rect.width * dpr).round(),
                                   ),
                                 ),
-                            if (layout.placeholder case final p?)
+                            if (addSlot case final p?)
                               AnimatedPositioned(
                                 key: const ValueKey('placeholder'),
                                 duration: const Duration(milliseconds: 250),
@@ -265,7 +308,7 @@ class _GalleryPageState extends State<GalleryPage> {
                                 top: p.top,
                                 width: p.width,
                                 height: p.height,
-                                child: _Placeholder(count: s.artworks.length),
+                                child: const _AddButton(),
                               ),
                           ],
                         ),
@@ -282,8 +325,16 @@ class _GalleryPageState extends State<GalleryPage> {
 }
 
 class _Tile extends StatefulWidget {
-  const _Tile({required this.art, this.slot, required this.cacheWidth});
+  const _Tile({
+    required this.art,
+    this.slot,
+    required this.tag,
+    required this.cacheWidth,
+  });
   final Artwork art;
+
+  /// The entry key, so the viewer can fly back to this tile.
+  final String tag;
 
   /// Daily history: the slot this tile opens, shown in the caption.
   final String? slot;
@@ -295,6 +346,7 @@ class _Tile extends StatefulWidget {
 
 class _TileState extends State<_Tile> {
   bool _hover = false;
+  final _imageKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -307,21 +359,41 @@ class _TileState extends State<_Tile> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
-        onTap: () => widget.slot == null
-            ? s.openArtwork(a.id)
-            : s.showSlot(widget.slot!),
+        onTap: () => OpenFlight.run(
+          _imageKey.currentContext ?? context,
+          a,
+          () => widget.slot == null
+              ? s.openArtwork(a.id)
+              : s.showSlot(widget.slot!),
+          thumb: ResizeImage(
+            s.imageFor(a.thumb),
+            width: widget.cacheWidth,
+            policy: ResizeImagePolicy.fit,
+          ),
+          tag: widget.tag,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Expanded, not a fixed height: AnimatedPositioned animates the
-            // tile height during reflow and the image must follow it.
+            // tile height during reflow and the image must follow it. Full
+            // width even before the thumbnail decodes (the back flight
+            // reads this box).
             Expanded(
-              child: AnimatedScale(
-                duration: const Duration(milliseconds: 160),
-                scale: _hover ? 1.01 : 1,
-                child: HungArtwork(
-                  image: s.imageFor(a.thumb),
-                  cacheWidth: widget.cacheWidth,
+              child: SizedBox(
+                width: double.infinity,
+                child: AnimatedScale(
+                  duration: const Duration(milliseconds: 160),
+                  scale: _hover ? 1.01 : 1,
+                  child: FlightTarget(
+                    tag: widget.tag,
+                    artId: a.id,
+                    child: HungArtwork(
+                      key: _imageKey,
+                      image: s.imageFor(a.thumb),
+                      cacheWidth: widget.cacheWidth,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -397,49 +469,161 @@ class _TileState extends State<_Tile> {
   }
 }
 
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.count});
-  final int count;
+/// The gallery's ＋ (trailing slot): picks images in Finder and imports them
+/// straight away. Folders and the result details stay in 设置 › 导入作品.
+class _AddButton extends StatefulWidget {
+  const _AddButton();
+
+  static const size = 56.0;
+
+  @override
+  State<_AddButton> createState() => _AddButtonState();
+}
+
+class _AddButtonState extends State<_AddButton> {
+  /// Survives the page being rebuilt (viewer round trips, section changes).
+  static final _job = ValueNotifier<ImportJob?>(null);
+  static final _note = ValueNotifier<String?>(null);
+  static Timer? _noteTimer;
+
+  bool _hover = false;
+  bool _down = false;
+
+  static bool _busy(ImportJob? j) =>
+      j != null &&
+      (j.phase == ImportPhase.scanning || j.phase == ImportPhase.running);
+
+  static void _say(String? text) {
+    _noteTimer?.cancel();
+    _note.value = text;
+    if (text != null) {
+      _noteTimer = Timer(const Duration(seconds: 5), () => _note.value = null);
+    }
+  }
+
+  Future<void> _pick() async {
+    if (_busy(_job.value)) return;
+    final s = AppScope.read(context);
+    _say(null);
+    final files = await openFiles(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: '图片',
+          extensions: importExtensions.toList(),
+          uniformTypeIdentifiers: const ['public.image'],
+        ),
+      ],
+      confirmButtonText: '导入',
+    );
+    if (files.isEmpty) return;
+    final j = ImportJob(s, 'files');
+    _job.value = j;
+    try {
+      await j.scanFiles([for (final f in files) f.path]);
+      if (j.candidates.isEmpty) {
+        _say('没有可导入的图片');
+        return;
+      }
+      await j.run();
+    } finally {
+      _job.value = null;
+    }
+    final parts = [
+      for (final (o, label) in const [
+        (ImportOutcome.duplicate, '重复'),
+        (ImportOutcome.tooSmall, '过小'),
+        (ImportOutcome.failed, '无法读取'),
+      ])
+        if (j.count(o) > 0) '$label ${j.count(o)}',
+    ];
+    // New tiles are their own confirmation; only skipped files need words.
+    if (parts.isNotEmpty) {
+      _say(['已导入 ${j.count(ImportOutcome.imported)}', ...parts].join(' · '));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
-    final s = AppScope.read(context);
-    return DashedContainer(
-      onTap: () => SettingsPage.open(s, SettingsAnchor.import),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              samplePackLabel.replaceAll('样本包', '内容包'),
-              style: TextStyle(fontSize: 13, color: c.t2),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '$count 幅作品。导入更多作品后显示在这里',
-              style: TextStyle(fontSize: 13, color: c.t3),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                DayIcon(DIcon.folder, size: 16, color: c.t2),
-                const SizedBox(width: 6),
-                Text(
-                  '导入作品',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: c.t2,
-                    fontWeight: FontWeight.w500,
+    return ListenableBuilder(
+      listenable: Listenable.merge([_job, _note]),
+      builder: (context, _) {
+        final job = _job.value;
+        return ListenableBuilder(
+          listenable: job ?? _note,
+          builder: (context, _) {
+            final busy = _busy(job);
+            final total = job?.candidates.length ?? 0;
+            final glyph = busy
+                ? SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      value: job!.phase == ImportPhase.running && total > 0
+                          ? job.processed / total
+                          : null,
+                      color: c.t1,
+                      backgroundColor: c.line,
+                    ),
+                  )
+                : DayIcon(DIcon.plus, size: 24, color: c.t1);
+            final button = Tooltip(
+              message: '导入作品',
+              child: MouseRegion(
+                cursor: busy
+                    ? SystemMouseCursors.basic
+                    : SystemMouseCursors.click,
+                onEnter: (_) => setState(() => _hover = true),
+                onExit: (_) => setState(() => _hover = false),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (_) => setState(() => _down = true),
+                  onTapUp: (_) => setState(() => _down = false),
+                  onTapCancel: () => setState(() => _down = false),
+                  onTap: busy ? null : _pick,
+                  child: AnimatedScale(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutBack,
+                    scale: _down && !busy ? 0.92 : (_hover && !busy ? 1.06 : 1),
+                    child: SizedBox.square(
+                      dimension: _AddButton.size,
+                      child: NativeGlass(
+                        radius: _AddButton.size / 2,
+                        child: Center(child: glyph),
+                      ),
+                    ),
                   ),
                 ),
+              ),
+            );
+            final note = _note.value;
+            return Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                button,
+                if (note != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Text(
+                      note,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 16 / 12,
+                        color: c.t3,
+                      ),
+                    ),
+                  ),
               ],
-            ),
-          ],
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -487,18 +671,32 @@ class NotesPage extends StatelessWidget {
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
-                  onTap: () => s.openArtwork(art.id),
+                  onTap: () => OpenFlight.run(
+                    GlobalObjectKey(art).currentContext ?? context,
+                    art,
+                    () => s.openArtwork(art.id),
+                    thumb: ResizeImage(
+                      s.imageFor(art.thumb),
+                      width: 200,
+                      policy: ResizeImagePolicy.fit,
+                    ),
+                  ),
                   child: DayCard(
                     padding: const EdgeInsets.all(16),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SizedBox(
+                          key: GlobalObjectKey(art),
                           width: 96,
                           height: 96 / art.thumb.aspect.clamp(0.6, 2.0),
-                          child: HungArtwork(
-                            image: s.imageFor(art.thumb),
-                            cacheWidth: 200,
+                          child: FlightTarget(
+                            tag: art.id,
+                            artId: art.id,
+                            child: HungArtwork(
+                              image: s.imageFor(art.thumb),
+                              cacheWidth: 200,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 16),

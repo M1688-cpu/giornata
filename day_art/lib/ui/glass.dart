@@ -122,6 +122,12 @@ class NativeGlass extends StatelessWidget {
   /// and videos show any offset between it and the native capsule.
   static final debugOutline = ValueNotifier(false);
 
+  /// Room around the capsule for the system rim highlight and shadow. With
+  /// the platform view exactly on the capsule, AppKit clipped the rim at the
+  /// view's edges and the capsule ends looked broken; the host view is this
+  /// much larger on every side and insets the glass back onto the capsule.
+  static const bleed = 6.0;
+
   @override
   Widget build(BuildContext context) {
     final c = DayArtColors.of(context);
@@ -136,15 +142,31 @@ class NativeGlass extends StatelessWidget {
         }
         final dark = c.brightness == Brightness.dark;
         final debug = debugOutline.value;
-        return Stack(fit: StackFit.passthrough, children: [
+        return Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
           Positioned.fill(
+            left: -bleed,
+            top: -bleed,
+            right: -bleed,
+            bottom: -bleed,
             child: AppKitView(
               // A new view when the look changes (appearance, radius).
               key: ValueKey((r, dark)),
               viewType: 'dayart/glass',
               hitTestBehavior: PlatformViewHitTestBehavior.transparent,
-              creationParams: {'radius': r, 'dark': dark},
+              creationParams: {'radius': r, 'dark': dark, 'inset': bleed},
               creationParamsCodec: const StandardMessageCodec(),
+            ),
+          ),
+          // A continuous hairline on the capsule: the system rim fades where
+          // the light does not reach it, which read as a broken edge on the
+          // pale settings cards.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: shape.copyWith(side: BorderSide(color: c.glassEdge, width: 0.5)),
+                ),
+              ),
             ),
           ),
           child,

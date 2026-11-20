@@ -280,7 +280,7 @@ class _Results extends StatelessWidget {
       group(ImportOutcome.failed, '无法读取'),
       const SizedBox(height: 8),
       if (job.count(ImportOutcome.imported) > 0)
-        DayButton(label: '在画库中查看', icon: DIcon.grid, onPressed: () => s.go(Section.gallery)),
+        DayButton(label: '在画廊中查看', icon: DIcon.grid, onPressed: () => s.go(Section.gallery)),
     ]);
   }
 }
@@ -413,7 +413,7 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
         child: _Rows(children: [
           _Row(
             title: '导入作品',
-            note: '复制进画库 · 离线可看',
+            note: '复制进画廊 · 离线可看',
             trailing: Wrap(spacing: 8, children: [
               DayButton(label: '选择文件夹…', onPressed: importBusy ? null : pickFolder),
               DayButton(label: '选择图片…', glass: true, onPressed: importBusy ? null : pickFiles),
