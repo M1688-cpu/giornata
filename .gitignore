@@ -1,3 +1,8 @@
 # Day Art project root
 DayArt.ipa
 .DS_Store
+
+# masterpieces-500: images and API caches are large and rebuildable; tools, manifests and README stay tracked
+masterpieces-500/import/
+masterpieces-500/cache/
+masterpieces-500/dist/
