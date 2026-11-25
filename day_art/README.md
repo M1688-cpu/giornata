@@ -2,7 +2,7 @@
 
 2026-11-19 起应用名为 Giornata（原 Day Art）。包名 `day_art`、Bundle ID `art.dayart.dayArt`、沙盒数据库 `day_art.sqlite` 和 `DayArt*` 类名不变，沙盒里的收藏与笔记因此保留；中文名待定。
 
-按 [Set A「展墙」细化规划](../Day_Art_SetA_Plan.md)、[开场规划第 2 版](../Day_Art_Intro_Plan.md) 与 [设置页与主题规划第 3 版](../Day_Art_Settings_Theme_Plan.md) 实现的 Flutter 应用。本期只做 macOS；Android 平板之后用 `flutter create --platforms=android .` 加入。
+按 Set A「展墙」细化规划、开场规划第 2 版与设置页与主题规划第 3 版实现的 Flutter 应用。这几份规划文档留在负责人本地，没有放进仓库；下文的「规划 §x」「R1–R7」都指它们。本期只做 macOS；Android 平板之后用 `flutter create --platforms=android .` 加入。
 
 环境：Flutter 3.50.0 / Dart 3.14（Homebrew cask），Xcode 27.2，macOS 27.2。Material 组件已从框架拆到 `material_ui` 包，代码统一 `import 'package:material_ui/material_ui.dart'`。
 
@@ -89,4 +89,5 @@ flutter build macos --release                             # 给负责人试用�
 - 用户备份文件尚未实现：轮换与开场字段的导出导入只有 `AppState.backupSettings()` / `restoreBackupSettings()` 接口。
 - 真实拖动窗口宽度的重排观感、全屏时顶栏的自动隐藏、⌃⌘S / ⌥⌘I 快捷键冲突需手动核验。
 - 高清图按需加载（指南 §6）未做；内置样本仍是 5 幅 600 px 预览图。
+- 2026-11-25：sample:02 由霍珀《夜游者》（美国版权状态不明）换成列宾《伏尔加河上的纤夫》（公有领域，取自 masterpieces-500，600 × 278）；主题数据只重算这一幅，§1.5.1 期望值用 JS 参考实现重算；已有的库在启动时按图片路径认出旧样本并原地改写（ID 不变，收藏、笔记、足迹保留）。其余四幅预览图的授权仍待核。
 - 数据字段用了规划 §10 的拟改值（`user:` 前缀、`source_kind` 等），尚待协调者并入指南 §7。

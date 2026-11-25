@@ -1,6 +1,6 @@
 # Giornata 应用图标 · 8 套
 
-2026-11-19。名字：意大利语 **Giornata**，湿壁画里画家一天画完的那一块灰泥，对应「一天一幅」。中文名待定（「画历」在 App Store 已有同名艺术日历 App）。简报见 [BRIEF.md](BRIEF.md)，总览见 [overview.png](overview.png)。
+2026-11-19。名字：意大利语 **Giornata**，湿壁画里画家一天画完的那一块灰泥，对应「一天一幅」。中文名待定（「画历」在 App Store 已有同名艺术日历 App）。总览见 [overview.png](overview.png)。
 
 2026-11-19 负责人选定 **L1**，已装进 App：`day_art/macos/Runner/AppIcon.icon`（macOS 26 起用，浅色 / 深色 / 着色），`AppIcon.appiconset` 换成 L1 浅色 PNG 给旧系统。
 
@@ -25,15 +25,13 @@
 
 ## 测试
 
-- logo-design 的 `svg_audit.py` 和 `preview_sheet.py`（[process/tests/preview.png](process/tests/preview.png)）：8 套在 32 px 下都能互相分清。F2 原本有 16.5° / 33° 这样「差一点没对齐」的角度，已改成 15° 一格。其余警告都是有意为之：F1 的光锥渐变、F3 的画布纹理、出血到画布外的图层。
+- logo-design 的 `svg_audit.py` 和 `preview_sheet.py`：8 套在 32 px 下都能互相分清。F2 原本有 16.5° / 33° 这样「差一点没对齐」的角度，已改成 15° 一格。其余警告都是有意为之：F1 的光锥渐变、F3 的画布纹理、出血到画布外的图层。
 - 「单色 / 反白」两项对满版 App 图标不适用（整块方圆形会变成一个色块），改用 macOS 的着色和透明外观检查，8 套在这两种外观里主体都看得见。
 - 没做的：huashu-design 的外观账本和参考板截图需要 Python 版 playwright，本机没装，跳过了；没有在真实 Dock 里装上看过。
 
 ## 过程文件
 
-- `process/logo-design/`：概念清单、四轮黑白稿、概念对照图 `concepts.png`。
-- `process/huashu-design/`：六张方向卡 `directions.md`、缩略图 `thumbs.png`、选择记录、打磨记录。
-- `process/*.png`：各套逐轮修改的对照图。
+简报、逐轮草稿和方向卡留在本地，没有放进仓库。
 
 ## 重新生成
 

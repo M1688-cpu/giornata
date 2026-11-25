@@ -39,7 +39,7 @@ import 'models.dart';
 /// Where catalog.json and the pack files are published: the newest GitHub
 /// Release of the packs repository. `prefs[packCatalogUrlKey]` overrides it
 /// (tests, a local server).
-const defaultCatalogUrl = 'https://github.com/OWNER/REPO/releases/latest/download/catalog.json';
+const defaultCatalogUrl = 'https://github.com/M1688-cpu/giornata/releases/latest/download/catalog.json';
 const packCatalogUrlKey = 'packCatalogUrl';
 
 // ---- catalog and collection ------------------------------------------------
