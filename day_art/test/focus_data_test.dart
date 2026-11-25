@@ -13,7 +13,7 @@ void main() {
   const introData = '../design-refs/intro-data.js';
   final data = File(introData).existsSync() ? readIntroData(introData) : null;
 
-  for (final name in ['monet', 'hopper', 'chess', 'scream', 'strawberries']) {
+  for (final name in ['monet', 'haulers', 'chess', 'scream', 'strawberries']) {
     test('$name: asset grids equal intro-data.js', () {
       final asset = FocusData.fromJson((jsonDecode(File('assets/focus/$name.json').readAsStringSync()) as Map).cast());
       final ref = focusFromIntroRecord((data![name] as Map).cast());

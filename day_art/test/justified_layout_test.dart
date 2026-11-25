@@ -6,7 +6,7 @@ import 'package:day_art/gallery/justified_layout.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // The five samples (guide §1.2), aspect = w / h.
-const samples = [600 / 465, 600 / 328, 600 / 455, 484 / 600, 600 / 429];
+const samples = [600 / 465, 600 / 278, 600 / 455, 484 / 600, 600 / 429];
 
 /// Extreme range from plan §8.4 (stress test).
 List<double> randomAspects(int n, int seed) {

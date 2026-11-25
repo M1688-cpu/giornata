@@ -29,7 +29,7 @@ Artwork _art(String id, String file, int w, int h) => Artwork(
 
 final _arts = [
   _art('sample:01', 'monet.jpg', 600, 465),
-  _art('sample:02', 'hopper.jpg', 600, 325),
+  _art('sample:02', 'haulers.jpg', 600, 278),
   _art('sample:03', 'chess.jpg', 600, 480),
   _art('sample:04', 'scream.jpg', 480, 600),
   _art('sample:05', 'strawberries.jpg', 600, 440),

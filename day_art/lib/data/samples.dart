@@ -1,7 +1,14 @@
 // The five bundled samples (guide §1.2). Years and media are illustrative
 // (Set A footnote); collection stays 待核 until sourced.
+//
+// sample:02 was Hopper's 夜游者 (1942) until 2026-11-25. Its US copyright
+// status is unclear, so the slot now holds Repin's 伏尔加河上的纤夫, taken
+// from the public-domain masterpieces-500 set; [sampleNeedsSeed] rewrites
+// the row in existing libraries.
 
 import 'models.dart';
+
+const _previewNote = '预览图取自原 App 安装包（指南 §1.2），仅作本地样本；正式题名、馆藏与授权待核。';
 
 class SampleSeed {
   const SampleSeed(
@@ -13,8 +20,12 @@ class SampleSeed {
     this.artist,
     this.year,
     this.tip,
-    this.details,
-  );
+    this.details, {
+    this.collection = '待核',
+    this.license = '待核',
+    this.sourceInstitution,
+    this.sourceNote = _previewNote,
+  });
   final String id;
   final String file;
   final int w;
@@ -24,6 +35,12 @@ class SampleSeed {
   final String year;
   final String tip;
   final List<String> details;
+  final String collection;
+  final String license;
+  final String? sourceInstitution;
+  final String sourceNote;
+
+  String get assetPath => 'bundle:assets/samples/$file';
 }
 
 const sampleSeeds = [
@@ -40,14 +57,18 @@ const sampleSeeds = [
   ),
   SampleSeed(
     'sample:02',
-    'hopper.jpg',
+    'haulers.jpg',
     600,
-    328,
-    '夜游者',
-    '爱德华·霍珀',
-    '1942',
-    '沿着柜台的斜线看，视线会停在哪个人物身上？',
-    ['柜台斜线与玻璃窗的转角', '室内冷光落在人行道上的形状', '背对观者的那位客人'],
+    278,
+    '伏尔加河上的纤夫',
+    '伊利亚·列宾',
+    '1870–1873',
+    '顺着纤夫的队伍看过去，谁抬起了头？',
+    ['领头几人压低的身体与胸前的纤绳', '队伍中间抬头的年轻人', '身后被拖着走的货船'],
+    collection: '俄罗斯国家博物馆',
+    license: '公有领域',
+    sourceInstitution: 'Wikimedia Commons',
+    sourceNote: '预览图由维基共享资源的公有领域翻拍图（Google Art Project）缩小而成，四边各裁去 16 px 扫描边。',
   ),
   SampleSeed(
     'sample:03',
@@ -87,25 +108,31 @@ const sampleSeeds = [
 /// Sample pack metadata shown in the sidebar footer.
 const samplePackLabel = '样本包 v0.1';
 
+/// True when the library has no row for [s] yet, or the row still points at
+/// an image this slot no longer bundles (sample:02 before 2026-11-25).
+bool sampleNeedsSeed(Artwork? existing, SampleSeed s) =>
+    existing == null || existing.read.path != s.assetPath;
+
 Artwork sampleToArtwork(SampleSeed s, DateTime createdAt) {
   final asset = ArtAsset(
     variant: AssetVariant.read,
-    path: 'bundle:assets/samples/${s.file}',
+    path: s.assetPath,
     width: s.w,
     height: s.h,
-    license: '待核',
+    license: s.license,
   );
   return Artwork(
     id: s.id,
     sourceKind: SourceKind.bundledSample,
+    sourceInstitution: s.sourceInstitution,
     title: s.title,
     artist: s.artist,
     year: s.year,
     medium: '布面油画',
-    collection: '待核',
+    collection: s.collection,
     tip: s.tip,
     details: s.details,
-    sourceNote: '预览图取自原 App 安装包（指南 §1.2），仅作本地样本；正式题名、馆藏与授权待核。',
+    sourceNote: s.sourceNote,
     assets: {
       AssetVariant.read: asset,
       AssetVariant.thumb: ArtAsset(

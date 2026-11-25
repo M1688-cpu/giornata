@@ -39,7 +39,7 @@ void main() {
       await put('scream.jpg', 'a/b/scream.jpg');
       await put('chess.jpg', 'a/b/chess.jpg');
       await put('strawberries.jpg', 'strawberries.jpg');
-      await put('hopper.jpg', 'a/hopper.jpg'); // 600 × 328: too small
+      await put('haulers.jpg', 'a/haulers.jpg'); // 600 × 278: too small
       await put('monet.jpg', 'a/b/monet copy.jpg'); // duplicate
       File(p.join(root.path, 'notes.txt')).writeAsStringSync('not an image');
       File(p.join(root.path, 'fake.jpg'))

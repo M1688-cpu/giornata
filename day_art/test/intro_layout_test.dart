@@ -1,5 +1,6 @@
 // Intro layout engine (intro plan §1.3–§1.6, §1.8). Expected values from
-// the §1.5.1 table (`node design-refs/tools/space-metrics.cjs design-refs`).
+// the §1.5.1 table (JS reference in the local design prototypes; sample:02
+// recomputed there for 伏尔加河上的纤夫 on 2026-11-25).
 
 import 'dart:convert';
 import 'dart:io';
@@ -43,7 +44,7 @@ class EstimateMeasurer implements IntroTextMeasurer {
 
 const samples = {
   'monet': (600.0, 465.0, '印象·日出', '克劳德·莫奈', '1872'),
-  'hopper': (600.0, 328.0, '夜游者', '爱德华·霍珀', '1942'),
+  'haulers': (600.0, 278.0, '伏尔加河上的纤夫', '伊利亚·列宾', '1870–1873'),
   'chess': (600.0, 455.0, '棋局', '索福尼斯巴·安圭索拉', '1555'),
   'scream': (484.0, 600.0, '呐喊', '爱德华·蒙克', '1893'),
   'strawberries': (600.0, 429.0, '草莓静物（暂名）', '路易丝·穆瓦永', '年代待核'),
@@ -70,12 +71,12 @@ void main() {
     // device, sample, A, rect (x, y, w, h) or null, roomy
     final table = <(IntroDevice, Size, String, double, List<double>?, bool)>[
       (IntroDevice.mac, mac, 'monet', .196, [944, 64, 256, 608], true),
-      (IntroDevice.mac, mac, 'hopper', .057, [64, 320, 256, 176], false),
+      (IntroDevice.mac, mac, 'haulers', .057, [832, 64, 352, 128], false),
       (IntroDevice.mac, mac, 'chess', .000, null, false),
       (IntroDevice.mac, mac, 'scream', .077, [880, 480, 240, 256], false),
       (IntroDevice.mac, mac, 'strawberries', .142, [64, 64, 704, 160], true),
       (IntroDevice.tablet, tab, 'monet', .125, [176, 64, 336, 304], true),
-      (IntroDevice.tablet, tab, 'hopper', .110, [48, 992, 704, 128], false),
+      (IntroDevice.tablet, tab, 'haulers', .193, [48, 64, 704, 224], true),
       (IntroDevice.tablet, tab, 'chess', .000, null, false),
       (IntroDevice.tablet, tab, 'scream', .053, [528, 592, 208, 208], false),
       (IntroDevice.tablet, tab, 'strawberries', .196, [48, 64, 624, 256], true),
@@ -150,10 +151,10 @@ void main() {
     });
 
     test('same input 100 times: identical result', () {
-      final e = engine('hopper', IntroDevice.mac);
-      final first = e.solve(mac, texts('hopper'));
+      final e = engine('haulers', IntroDevice.mac);
+      final first = e.solve(mac, texts('haulers'));
       for (var i = 0; i < 100; i++) {
-        final l = e.solve(mac, texts('hopper'));
+        final l = e.solve(mac, texts('haulers'));
         expect([l.t, l.textBox, l.hintBox, l.textRgb, l.style], [first.t, first.textBox, first.hintBox, first.textRgb, first.style]);
       }
     });

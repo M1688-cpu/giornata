@@ -197,7 +197,7 @@ void main() {
     // Open an artwork from the gallery and zoom.
     await tester.tap(find.text('画廊').first);
     await settle(600);
-    await tester.tap(find.text('夜游者').first);
+    await tester.tap(find.text('伏尔加河上的纤夫').first);
     await settle(800);
     await shot('07_opened');
     await toolbar('zoomIn');

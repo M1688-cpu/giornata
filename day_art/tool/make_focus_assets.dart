@@ -3,7 +3,7 @@
 // bundled samples (intro plan §1.2, §8 step 4).
 //
 //   cd day_art
-//   swift ../design-refs/tools/saliency.swift ../design-refs/img > ../design-refs/intro-data.js  # optional refresh
+//   swift ../design-refs/tools/saliency.swift assets/samples > ../design-refs/intro-data.js  # optional refresh
 //   dart run tool/make_focus_assets.dart [../design-refs/intro-data.js]
 //
 // Grid definitions follow lib/data/focus.dart: saliency = heatmap resampled

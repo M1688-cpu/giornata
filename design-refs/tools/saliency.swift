@@ -1,4 +1,4 @@
-// 用法：swift design-refs/tools/saliency.swift design-refs/img > design-refs/intro-data.js
+// 用法：swift design-refs/tools/saliency.swift day_art/assets/samples > design-refs/intro-data.js
 //
 // 为开场参考图计算每幅样本的「主题」数据，供 intro-shared.js 里的裁切与避让算法使用。
 // 只读图片，不改应用代码。输出坐标一律归一化到 0–1，原点在左上角。
@@ -151,9 +151,9 @@ func gridStats(_ img: CGImage) -> [String: Any] {
   ]
 }
 
-let dir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "design-refs/img")
+let dir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "day_art/assets/samples")
 let samples: [(String, String)] = [
-  ("sample:01", "monet"), ("sample:02", "hopper"), ("sample:03", "chess"),
+  ("sample:01", "monet"), ("sample:02", "haulers"), ("sample:03", "chess"),
   ("sample:04", "scream"), ("sample:05", "strawberries"),
 ]
 

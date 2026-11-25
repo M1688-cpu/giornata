@@ -135,15 +135,20 @@ class AppState extends ChangeNotifier {
 
   Future<void> _seedSamples() async {
     final now = DateTime(2026, 11, 12);
-    final existing = (await db.loadArtworks()).map((a) => a.id).toSet();
+    final existing = {for (final a in await db.loadArtworks()) a.id: a};
+    final replaced = <String>{};
     for (final (i, s) in sampleSeeds.indexed) {
-      if (existing.contains(s.id)) continue;
-      await db.upsertArtwork(sampleToArtwork(s, now.add(Duration(seconds: i))));
+      final old = existing[s.id];
+      if (!sampleNeedsSeed(old, s)) continue;
+      // A replaced slot keeps its ID, so favourites, notes and history stay;
+      // the row, its texts and its subject data are rewritten.
+      await db.upsertArtwork(sampleToArtwork(s, old?.createdAt ?? now.add(Duration(seconds: i))));
+      if (old != null) replaced.add(s.id);
     }
     // Subject data for the intro, computed ahead with Apple Vision (§1.2).
     final withFocus = await db.focusIds();
     for (final s in sampleSeeds) {
-      if (withFocus.contains(s.id)) continue;
+      if (withFocus.contains(s.id) && !replaced.contains(s.id)) continue;
       final name = s.file.replaceAll(RegExp(r'\.\w+$'), '');
       final json = await rootBundle.loadString('assets/focus/$name.json');
       await db.upsertFocus(s.id, FocusData.fromJson((jsonDecode(json) as Map).cast()));
