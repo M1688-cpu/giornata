@@ -143,6 +143,6 @@ void main() {
   testWidgets('gallery: the import card is a glass ＋', (tester) async {
     await _pumpShell(tester);
     expect(find.text('导入作品'), findsNothing);
-    expect(find.byTooltip('导入作品'), findsOneWidget);
+    expect(find.byTooltip('导入图片或文件夹'), findsOneWidget);
   });
 }

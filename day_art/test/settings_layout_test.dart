@@ -56,11 +56,12 @@ void main() {
         '导入作品', '复制进画廊 · 离线可看', '选择文件夹…', '选择图片…',
         '从照片导入', '备份', '收藏、笔记与历史',
         '本机内容', '内置 0 幅 · 导入 0 幅', '数据目录',
-        '官方样本库', '断点续传 · 逐个校验', 'AI 整理', '自备服务 · 起草题名与介绍',
+        '作品包', '名画 500 幅', '公有领域 · 按画家、流派、题材、构图分类', '从文件安装', '选择作品包…',
+        'AI 整理', '自备服务 · 起草题名与介绍',
       ]) {
         expect(find.text(text), findsWidgets, reason: text);
       }
-      expect(find.text('即将提供'), findsNWidgets(4));
+      expect(find.text('即将提供'), findsNWidgets(3));
       // Removed: tag, long sentences, 「当前这幅…起」, sparkle buttons.
       for (final gone in ['复制进 App 管理', '配置 AI 服务', '预览启动动画', '存储与内容包']) {
         expect(find.text(gone), findsNothing, reason: gone);
@@ -68,7 +69,8 @@ void main() {
       expect(find.textContaining('当前这幅'), findsNothing);
       expect(find.textContaining('。'), findsNothing, reason: 'notes carry no full stop');
       for (final note in ['每幅新画播放一次', '没有开场时播放', '下一幅 18:00', '复制进画廊 · 离线可看',
-          '收藏、笔记与历史', '断点续传 · 逐个校验', '自备服务 · 起草题名与介绍']) {
+          '收藏、笔记与历史', '自备服务 · 起草题名与介绍', '公有领域 · 按画家、流派、题材、构图分类',
+          '离线安装已下载的 .tar 作品包', '流派题材取自维基数据 · 构图为编辑草稿']) {
         // Within the §6.1 upper bounds (characters without spaces).
         expect(note.replaceAll(' ', '').length, lessThanOrEqualTo(20), reason: note);
       }

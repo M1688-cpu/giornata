@@ -1,11 +1,13 @@
 // Gallery, favorites and history: justified rows, never cropped (R7).
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/app_state.dart';
+import '../data/categories.dart';
 import '../data/import_service.dart';
 import '../data/models.dart';
 import '../gallery/justified_layout.dart';
@@ -16,7 +18,8 @@ import 'icons.dart';
 import 'open_flight.dart';
 import 'widgets.dart';
 
-enum GalleryFilter { all, samples, imports, favorites }
+/// Source chips. 名画 shows only once a content pack is installed.
+enum GalleryFilter { all, pack, samples, imports, favorites }
 
 /// History page: artworks read, or the daily artwork per slot (intro plan
 /// §3.2: one entry per slot, with its time under hour rotation).
@@ -43,12 +46,17 @@ class GalleryPage extends StatefulWidget {
 class _GalleryPageState extends State<GalleryPage> {
   GalleryFilter _filter = GalleryFilter.all;
   HistoryView _history = HistoryView.read;
+
+  /// Facet filters (画家 / 流派 / 题材 / 构图): one value each, gallery only.
+  Map<Facet, String> _facets = const {};
   final _scroll = ScrollController();
   double _layoutWidth = 0;
 
   static const _captionHeight = 52.0;
   static const _hPad = 32.0;
-  static const _header = 120.0;
+
+  /// Title row, plus the facet row in the gallery.
+  double get _header => widget.section == Section.gallery ? 164.0 : 120.0;
 
   // The page is rebuilt after every visit to the viewer: the filter and the
   // scroll offset (PageStorageKey below) come back from page storage, so the
@@ -61,19 +69,58 @@ class _GalleryPageState extends State<GalleryPage> {
     _scroll.addListener(() => setState(() {}));
     final saved = PageStorage.maybeOf(context)
         ?.readState(context, identifier: _storageId);
-    if (saved case (GalleryFilter f, HistoryView h)) {
+    if (saved case (GalleryFilter f, HistoryView h, Map<Facet, String> m)) {
       _filter = f;
       _history = h;
+      _facets = m;
     }
   }
 
-  void _setView({GalleryFilter? filter, HistoryView? history}) {
+  void _setView({
+    GalleryFilter? filter,
+    HistoryView? history,
+    Map<Facet, String>? facets,
+  }) {
     setState(() {
       _filter = filter ?? _filter;
       _history = history ?? _history;
+      _facets = facets ?? _facets;
     });
-    PageStorage.maybeOf(context)
-        ?.writeState(context, (_filter, _history), identifier: _storageId);
+    PageStorage.maybeOf(context)?.writeState(context, (
+      _filter,
+      _history,
+      _facets,
+    ), identifier: _storageId);
+  }
+
+  void _setFacet(Facet f, String? value) => _setView(
+    facets: {
+      for (final e in _facets.entries)
+        if (e.key != f) e.key: e.value,
+      f: ?value,
+    },
+  );
+
+  /// Source filter of the gallery, before facets.
+  Iterable<Artwork> _sourceFiltered(AppState s) => switch (_filter) {
+    GalleryFilter.all => s.artworks,
+    GalleryFilter.pack => s.artworks.where(
+      (a) => a.sourceKind == SourceKind.officialPack,
+    ),
+    GalleryFilter.samples => s.artworks.where(
+      (a) => a.sourceKind == SourceKind.bundledSample,
+    ),
+    GalleryFilter.imports => s.artworks.where((a) => a.isUserImport),
+    GalleryFilter.favorites => s.artworks.where((a) => s.isFavorite(a.id)),
+  };
+
+  /// [list] narrowed by every facet except [except].
+  Iterable<Artwork> _facetFiltered(Iterable<Artwork> list, {Facet? except}) {
+    for (final MapEntry(key: f, value: v) in _facets.entries) {
+      if (f == except) continue;
+      list = list.where((a) => facetValues(a, f).contains(v));
+    }
+    return list;
   }
 
   @override
@@ -98,12 +145,7 @@ class _GalleryPageState extends State<GalleryPage> {
         list = list.where((a) => s.history.containsKey(a.id)).toList()
           ..sort((a, b) => s.history[b.id]!.compareTo(s.history[a.id]!));
       default:
-        list = switch (_filter) {
-          GalleryFilter.all => list,
-          GalleryFilter.samples => list.where((a) => !a.isUserImport),
-          GalleryFilter.imports => list.where((a) => a.isUserImport),
-          GalleryFilter.favorites => list.where((a) => s.isFavorite(a.id)),
-        };
+        list = _facetFiltered(_sourceFiltered(s));
     }
     final q = s.searchQuery.trim().toLowerCase();
     if (q.isNotEmpty) {
@@ -150,6 +192,8 @@ class _GalleryPageState extends State<GalleryPage> {
         final wantAdd =
             widget.section == Section.gallery &&
             _filter != GalleryFilter.favorites &&
+            _filter != GalleryFilter.pack &&
+            _facets.isEmpty &&
             s.searchQuery.isEmpty;
         final layout = computeJustifiedLayout(
           [for (final e in items) e.art.thumb.aspect],
@@ -202,59 +246,85 @@ class _GalleryPageState extends State<GalleryPage> {
                           _hPad,
                           16,
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _title,
-                              style: DayArtType.serifStyle(28, 32, c.t1),
-                            ),
-                            const SizedBox(width: 12),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                '${items.length} 幅',
-                                style: DayArtType.monoStyle(12, c.t3),
-                              ),
-                            ),
-                            if (s.searchQuery.isNotEmpty) ...[
-                              const SizedBox(width: 12),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 2),
-                                child: DayChip(
-                                  label: '搜索：${s.searchQuery}  ×',
-                                  selected: true,
-                                  onTap: () => s.setSearch(''),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  _title,
+                                  style: DayArtType.serifStyle(28, 32, c.t1),
                                 ),
+                                const SizedBox(width: 12),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Text(
+                                    '${items.length} 幅',
+                                    style: DayArtType.monoStyle(12, c.t3),
+                                  ),
+                                ),
+                                if (s.searchQuery.isNotEmpty) ...[
+                                  const SizedBox(width: 12),
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 2),
+                                    child: DayChip(
+                                      label: '搜索：${s.searchQuery}  ×',
+                                      selected: true,
+                                      onTap: () => s.setSearch(''),
+                                    ),
+                                  ),
+                                ],
+                                const Spacer(),
+                                if (widget.section == Section.history)
+                                  for (final (v, label) in const [
+                                    (HistoryView.read, '浏览记录'),
+                                    (HistoryView.daily, '每日一画'),
+                                  ]) ...[
+                                    const SizedBox(width: 4),
+                                    DayChip(
+                                      label: label,
+                                      selected: _history == v,
+                                      onTap: () => _setView(history: v),
+                                    ),
+                                  ],
+                                if (widget.section == Section.gallery)
+                                  for (final f in GalleryFilter.values)
+                                    if (f != GalleryFilter.pack ||
+                                        s.artworks.any(
+                                          (a) =>
+                                              a.sourceKind ==
+                                              SourceKind.officialPack,
+                                        )) ...[
+                                      const SizedBox(width: 4),
+                                      DayChip(
+                                        label: switch (f) {
+                                          GalleryFilter.all => '全部',
+                                          GalleryFilter.pack => '名画',
+                                          GalleryFilter.samples => '样本',
+                                          GalleryFilter.imports => '我导入的',
+                                          GalleryFilter.favorites => '已收藏',
+                                        },
+                                        selected: _filter == f,
+                                        onTap: () => _setView(filter: f),
+                                      ),
+                                    ],
+                              ],
+                            ),
+                            if (widget.section == Section.gallery) ...[
+                              const SizedBox(height: 12),
+                              _FacetBar(
+                                base: _sourceFiltered(s),
+                                selected: _facets,
+                                narrowed: (f) => _facetFiltered(
+                                  _sourceFiltered(s),
+                                  except: f,
+                                ),
+                                onSelected: _setFacet,
+                                onClear: () => _setView(facets: const {}),
                               ),
                             ],
-                            const Spacer(),
-                            if (widget.section == Section.history)
-                              for (final (v, label) in const [
-                                (HistoryView.read, '浏览记录'),
-                                (HistoryView.daily, '每日一画'),
-                              ]) ...[
-                                const SizedBox(width: 4),
-                                DayChip(
-                                  label: label,
-                                  selected: _history == v,
-                                  onTap: () => _setView(history: v),
-                                ),
-                              ],
-                            if (widget.section == Section.gallery)
-                              for (final f in GalleryFilter.values) ...[
-                                const SizedBox(width: 4),
-                                DayChip(
-                                  label: switch (f) {
-                                    GalleryFilter.all => '全部',
-                                    GalleryFilter.samples => '样本',
-                                    GalleryFilter.imports => '我导入的',
-                                    GalleryFilter.favorites => '已收藏',
-                                  },
-                                  selected: _filter == f,
-                                  onTap: () => _setView(filter: f),
-                                ),
-                              ],
                           ],
                         ),
                       ),
@@ -320,6 +390,72 @@ class _GalleryPageState extends State<GalleryPage> {
           },
         );
       },
+    );
+  }
+}
+
+/// 画家 · 流派 · 题材 · 构图: system pop-up menus listing the values with
+/// their counts (counted over the gallery narrowed by the other facets).
+class _FacetBar extends StatelessWidget {
+  const _FacetBar({
+    required this.base,
+    required this.selected,
+    required this.narrowed,
+    required this.onSelected,
+    required this.onClear,
+  });
+
+  final Iterable<Artwork> base;
+  final Map<Facet, String> selected;
+  final Iterable<Artwork> Function(Facet f) narrowed;
+  final void Function(Facet f, String? value) onSelected;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final facets = [
+      for (final f in Facet.values)
+        if (selected.containsKey(f) ||
+            base.any((a) => facetValues(a, f).isNotEmpty))
+          f,
+    ];
+    if (facets.isEmpty) {
+      return const SizedBox(height: DayArtShapes.controlHeight);
+    }
+    return SizedBox(
+      height: DayArtShapes.controlHeight,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final f in facets) ...[
+            DayPopUpButton(
+              key: ValueKey('facet-${f.name}'),
+              label: switch (selected[f]) {
+                final v? => '${f.label}：${f.nameOf(v)}',
+                null => f.label,
+              },
+              items: [
+                MenuEntry(
+                  '',
+                  '全部${f.label}',
+                  checked: !selected.containsKey(f),
+                ),
+                const MenuEntry.separator(),
+                for (final (key, count) in facetCounts(narrowed(f), f))
+                  MenuEntry(
+                    key,
+                    '${f.nameOf(key)}　$count',
+                    checked: selected[f] == key,
+                  ),
+              ],
+              onSelected: (id) => onSelected(f, id.isEmpty ? null : id),
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (selected.isNotEmpty)
+            DayChip(label: '清除筛选', selected: false, onTap: onClear),
+        ],
+      ),
     );
   }
 }
@@ -505,21 +641,29 @@ class _AddButtonState extends State<_AddButton> {
     if (_busy(_job.value)) return;
     final s = AppScope.read(context);
     _say(null);
-    final files = await openFiles(
-      acceptedTypeGroups: [
-        XTypeGroup(
-          label: '图片',
-          extensions: importExtensions.toList(),
-          uniformTypeIdentifiers: const ['public.image'],
-        ),
-      ],
-      confirmButtonText: '导入',
-    );
-    if (files.isEmpty) return;
-    final j = ImportJob(s, 'files');
+    // macOS: one panel for images and folders together; folders are walked
+    // recursively and their images recognised from the file header.
+    final paths = MacWindow.isMac
+        ? await MacWindow.pickImportSources()
+        : [
+            for (final f in await openFiles(
+              acceptedTypeGroups: [
+                XTypeGroup(
+                  label: '图片',
+                  extensions: importExtensions.toList(),
+                  uniformTypeIdentifiers: const ['public.image'],
+                ),
+              ],
+              confirmButtonText: '导入',
+            ))
+              f.path,
+          ];
+    if (paths.isEmpty || !mounted) return;
+    final anyFolder = paths.any(FileSystemEntity.isDirectorySync);
+    final j = ImportJob(s, anyFolder ? 'folder' : 'files');
     _job.value = j;
     try {
-      await j.scanFiles([for (final f in files) f.path]);
+      await j.scanPaths(paths);
       if (j.candidates.isEmpty) {
         _say('没有可导入的图片');
         return;
@@ -568,7 +712,7 @@ class _AddButtonState extends State<_AddButton> {
                   )
                 : DayIcon(DIcon.plus, size: 24, color: c.t1);
             final button = Tooltip(
-              message: '导入作品',
+              message: '导入图片或文件夹',
               child: MouseRegion(
                 cursor: busy
                     ? SystemMouseCursors.basic

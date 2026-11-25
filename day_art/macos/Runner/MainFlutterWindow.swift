@@ -150,6 +150,28 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       case "zoomWindow":
         self.performZoom(nil)
         result(nil)
+      case "debugEncode":  // import_test: re-encode a sample into another format
+        let a = call.arguments as? [String: Any] ?? [:]
+        guard let src = a["src"] as? String, let dst = a["dst"] as? String,
+          let type = a["type"] as? String,
+          let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: src) as CFURL, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+          let dest = CGImageDestinationCreateWithURL(
+            URL(fileURLWithPath: dst) as CFURL, type as CFString, 1, nil)
+        else { return result(false) }
+        CGImageDestinationAddImage(dest, image, nil)
+        result(CGImageDestinationFinalize(dest))
+      case "pickImportSources":  // gallery + button: images and folders in one panel
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image, .folder]
+        panel.prompt = "导入"
+        panel.message = "选择图片或文件夹，文件夹里的图片（含子文件夹）会自动识别"
+        panel.beginSheetModal(for: self) { response in
+          result(response == .OK ? panel.urls.map { $0.path } : [])
+        }
       case "revealInFinder":
         if let path = call.arguments as? String {
           NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -171,6 +193,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
           let out = ImageDerivatives.make(args)
           DispatchQueue.main.async { result(out) }
         }
+      case "freeSpace":  // content packs: room for a download (bytes, the volume of `path`)
+        let path = (call.arguments as? String) ?? NSHomeDirectory()
+        let values = try? URL(fileURLWithPath: path).resourceValues(
+          forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        result(values?.volumeAvailableCapacityForImportantUsage.map { Int($0) })
       default:
         result(FlutterMethodNotImplemented)
       }

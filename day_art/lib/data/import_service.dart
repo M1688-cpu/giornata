@@ -1,7 +1,9 @@
 // Import into the library by copying (plan §7.1, decided 2026-11-12).
 //
 // 1. Walk the folder (skip hidden files, packages and system folders).
-// 2. Filter by extension, then confirm the real format from the file header.
+// 2. Recognise images from the file header (JPEG, PNG, GIF, BMP, TIFF, WebP,
+//    HEIC/HEIF/AVIF, JPEG 2000, JPEG XL, PSD, EXR, camera RAW), whatever the
+//    extension says; TGA by extension. Everything else counts as skipped.
 // 3. SHA-256; skip anything already in the library ("重复").
 // 4. Generate thumbnail + reading image (ImageIO on macOS: HEIC, TIFF, EXIF
 //    orientation); short edge < 400 px counts as "过小" and is skipped
@@ -20,18 +22,25 @@ import 'package:path/path.dart' as p;
 
 import '../platform/mac_window.dart';
 import 'app_state.dart';
+import 'import_name.dart';
 import 'models.dart';
 
+/// Formats ImageIO decodes on macOS that suit artwork (checked against
+/// CGImageSourceCopyTypeIdentifiers on macOS 27). Icons, textures and DICOM
+/// are left out. A file is recognised by its header, so a wrong or missing
+/// extension still imports; this list feeds the file picker filter and the
+/// formats without a header signature (TGA).
 const importExtensions = {
-  'jpg',
-  'jpeg',
-  'png',
-  'heic',
-  'heif',
-  'webp',
-  'tif',
-  'tiff',
+  'jpg', 'jpeg', 'jpe', 'png', 'gif', 'bmp', 'tif', 'tiff', 'webp', //
+  'heic', 'heif', 'hif', 'avif', 'jp2', 'j2k', 'jpf', 'jxl', 'psd', //
+  'exr', 'tga',
+  // Camera RAW.
+  'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', //
+  'orf', 'rw2', 'pef', 'srw', 'erf', 'dcr', 'mrw', 'iiq', '3fr', 'fff', 'rwl',
 };
+
+/// Recognised by extension alone (no reliable header signature).
+const _extensionOnly = {'tga'};
 const minShortEdge = 400;
 
 enum ImportOutcome { imported, duplicate, tooSmall, failed }
@@ -76,6 +85,13 @@ class ImportJob extends ChangeNotifier {
   /// Step 2 for an explicit file list.
   Future<void> scanFiles(List<String> files) async {
     final r = await Isolate.run(() => _scan(files, recursive: false));
+    _setCandidates(r);
+  }
+
+  /// Step 1–2 for a mixed selection: folders are walked recursively, files
+  /// are taken as they are.
+  Future<void> scanPaths(List<String> paths) async {
+    final r = await Isolate.run(() => _scan(paths, recursive: true));
     _setCandidates(r);
   }
 
@@ -154,7 +170,7 @@ class ImportJob extends ChangeNotifier {
     if (await stage.exists()) await stage.delete(recursive: true);
     await stage.create(recursive: true);
 
-    final ext = p.extension(path).toLowerCase().replaceFirst('.', '');
+    final ext = originalExtension(path);
     final dims = await MacWindow.makeDerivatives(
       src: path,
       thumb: p.join(stage.path, 'thumb.jpg'),
@@ -175,11 +191,13 @@ class ImportJob extends ChangeNotifier {
     await stage.rename(finalDir.path);
 
     String rel(String f) => p.join('imports', folder, f);
-    final name = p.basenameWithoutExtension(path);
+    final facts = parseImportName(p.basenameWithoutExtension(path));
     final art = Artwork(
       id: id,
       sourceKind: SourceKind.userImport,
-      title: name,
+      title: facts.title,
+      artist: facts.artist,
+      year: facts.year,
       originalFilename: p.basename(path),
       importBatchId: batchId,
       createdAt: DateTime.now(),
@@ -210,7 +228,9 @@ class ImportJob extends ChangeNotifier {
     // Subject data for the intro (intro plan §1.2). Not fatal: the intro
     // computes it on first use if this fails.
     try {
-      final focus = await MacWindow.computeFocus(p.join(finalDir.path, 'read.jpg'));
+      final focus = await MacWindow.computeFocus(
+        p.join(finalDir.path, 'read.jpg'),
+      );
       await state.db.upsertFocus(id, focus);
     } on Object catch (e) {
       debugPrint('computeFocus failed for $id: $e');
@@ -243,8 +263,7 @@ _ScanResult _scan(List<String> roots, {required bool recursive}) {
   void consider(File f) {
     final name = p.basename(f.path);
     if (name.startsWith('.')) return;
-    final ext = p.extension(name).toLowerCase().replaceFirst('.', '');
-    if (!importExtensions.contains(ext) || !sniffImage(f)) {
+    if (!isImportable(f)) {
       skipped++;
       return;
     }
@@ -284,49 +303,92 @@ _ScanResult _scan(List<String> roots, {required bool recursive}) {
   return _ScanResult(files, skipped, bytes);
 }
 
-/// Checks the file header for JPEG, PNG, WebP, TIFF or HEIF.
-bool sniffImage(File f) {
+String _ext(String path) =>
+    p.extension(path).toLowerCase().replaceFirst('.', '');
+
+/// An image the importer takes: recognised from its header, or a TGA by
+/// extension. The extension itself does not decide (a PNG saved as .jpg, or
+/// a file with no extension, still imports; text named .jpg does not).
+bool isImportable(File f) =>
+    _sniffFile(f) != null || _extensionOnly.contains(_ext(f.path));
+
+/// Extension for the library copy: the file's own when it is a known image
+/// extension (keeps RAW variants such as .nef), otherwise the sniffed one.
+String originalExtension(String path) {
+  final ext = _ext(path);
+  if (importExtensions.contains(ext)) return ext;
+  return _sniffFile(File(path)) ?? (ext.isEmpty ? 'img' : ext);
+}
+
+String? _sniffFile(File f) {
   try {
     final raf = f.openSync();
-    final h = raf.readSync(16);
-    raf.closeSync();
-    return sniffBytes(h);
+    try {
+      return sniffFormat(raf.readSync(16));
+    } finally {
+      raf.closeSync();
+    }
   } on FileSystemException {
-    return false;
+    return null;
   }
 }
 
+/// Whether the header is a recognised image.
+bool sniffImage(File f) => _sniffFile(f) != null;
+
 @visibleForTesting
-bool sniffBytes(List<int> h) {
-  if (h.length < 12) return false;
+bool sniffBytes(List<int> h) => sniffFormat(h) != null;
+
+/// Image format from the first 16 bytes, as a file extension, or null.
+@visibleForTesting
+String? sniffFormat(List<int> h) {
+  if (h.length < 12) return null;
   bool at(int o, List<int> sig) {
+    if (o + sig.length > h.length) return false;
     for (var i = 0; i < sig.length; i++) {
       if (h[o + i] != sig[i]) return false;
     }
     return true;
   }
 
-  if (at(0, [0xFF, 0xD8, 0xFF])) return true; // JPEG
-  if (at(0, [0x89, 0x50, 0x4E, 0x47])) return true; // PNG
-  final webp = at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50]);
-  final tiff = at(0, [0x49, 0x49, 0x2A, 0x00]) || at(0, [0x4D, 0x4D, 0x00, 0x2A]);
-  if (webp || tiff) return true;
-  if (at(4, [0x66, 0x74, 0x79, 0x70])) {
-    final brand = String.fromCharCodes(h.sublist(8, 12));
-    return const {
-      'heic',
-      'heix',
-      'hevc',
-      'hevx',
-      'heim',
-      'heis',
-      'mif1',
-      'msf1',
-      'heif',
-      'avif',
-    }.contains(brand);
+  bool ascii(int o, String s) => at(o, s.codeUnits);
+
+  if (at(0, [0xFF, 0xD8, 0xFF])) return 'jpg';
+  if (at(0, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return 'png';
+  if (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) return 'gif';
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'webp';
+  // BMP: "BM", file size, then four reserved zero bytes.
+  if (ascii(0, 'BM') && at(6, [0, 0, 0, 0])) return 'bmp';
+  if (ascii(0, '8BPS')) return 'psd';
+  if (at(0, [0x76, 0x2F, 0x31, 0x01])) return 'exr';
+  // JPEG 2000: JP2 box or bare codestream.
+  if (at(0, [0, 0, 0, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A])) {
+    return 'jp2';
   }
-  return false;
+  if (at(0, [0xFF, 0x4F, 0xFF, 0x51])) return 'j2k';
+  // JPEG XL: bare codestream or ISO-BMFF container.
+  if (at(0, [0xFF, 0x0A])) return 'jxl';
+  if (at(0, [0, 0, 0, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A])) {
+    return 'jxl';
+  }
+  // RAW formats with their own magic (before plain TIFF).
+  if (ascii(0, 'FUJIFILM')) return 'raf';
+  if (ascii(0, 'IIRO') || ascii(0, 'IIRS') || ascii(0, 'MMOR')) return 'orf';
+  if (at(0, [0x49, 0x49, 0x55, 0x00])) return 'rw2';
+  // TIFF, which also covers DNG, CR2, NEF, ARW, PEF and most other RAW.
+  if (at(0, [0x49, 0x49, 0x2A, 0x00]) || at(0, [0x4D, 0x4D, 0x00, 0x2A])) {
+    return 'tif';
+  }
+  if (ascii(4, 'ftyp')) {
+    return switch (String.fromCharCodes(h.sublist(8, 12))) {
+      'heic' || 'heix' || 'hevc' || 'hevx' || 'heim' || 'heis' => 'heic',
+      'mif1' || 'msf1' || 'heif' => 'heif',
+      'avif' || 'avis' => 'avif',
+      'crx ' => 'cr3',
+      _ => null,
+    };
+  }
+  return null;
 }
 
 Future<String> _sha256(String path) async {

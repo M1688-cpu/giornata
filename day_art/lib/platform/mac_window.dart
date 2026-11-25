@@ -145,6 +145,20 @@ class MacWindow {
     if (isMac) await _channel.invokeMethod('zoomWindow');
   }
 
+  /// System open panel that takes images and folders together (several at
+  /// once). Answers the chosen paths; empty when cancelled.
+  static Future<List<String>> pickImportSources() async {
+    final r = await _channel.invokeMethod<List>('pickImportSources');
+    return [...?r?.cast<String>()];
+  }
+
+  /// Test hook (integration_test/import_test.dart): re-encodes [src] as the
+  /// ImageIO type [uti] at [dst].
+  @visibleForTesting
+  static Future<bool> debugEncode(String src, String dst, String uti) async =>
+      await _channel.invokeMethod<bool>('debugEncode', {'src': src, 'dst': dst, 'type': uti}) ??
+      false;
+
   static Future<void> revealInFinder(String path) async {
     if (isMac) await _channel.invokeMethod('revealInFinder', path);
   }
@@ -158,6 +172,13 @@ class MacWindow {
       throw FormatException(r?['error'] as String? ?? 'focus failed');
     }
     return FocusData.fromJson(r.cast<String, Object?>());
+  }
+
+  /// Free bytes on the volume holding [path] ("important usage" capacity),
+  /// or null when unknown (not macOS, or the query failed).
+  static Future<int?> freeSpace(String path) async {
+    if (!isMac) return null;
+    return _channel.invokeMethod<int>('freeSpace', path);
   }
 
   /// Generates thumbnail and reading JPEGs with ImageIO. Returns pixel sizes

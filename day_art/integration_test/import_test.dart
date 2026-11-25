@@ -112,7 +112,9 @@ void main() {
           diff += (chessFocus.saliency[i] - bundled.saliency[i]).abs();
         }
         // ignore: avoid_print
-        print('chess saliency mean |Δ| = ${(diff / 1024 / 255).toStringAsFixed(4)}');
+        print(
+          'chess saliency mean |Δ| = ${(diff / 1024 / 255).toStringAsFixed(4)}',
+        );
         expect(diff / 1024 / 255, lessThan(0.05));
 
         // "仍然加入": force-import the too-small item.
@@ -157,6 +159,124 @@ void main() {
       for (final id in importedIds) {
         expect(await state.db.loadFocus(id), isNull, reason: id);
       }
+    });
+  });
+  testWidgets('folder import: every format, named or not', (tester) async {
+    await tester.runAsync(() async {
+      await MacWindow.init();
+      final state = await AppState.load();
+      final before = state.artworks.length;
+
+      final tmp = await getTemporaryDirectory();
+      final root = Directory(p.join(tmp.path, 'import_formats'));
+      if (root.existsSync()) root.deleteSync(recursive: true);
+      root.createSync(recursive: true);
+      Future<String> sample(String asset) async {
+        final bytes = await rootBundle.load('assets/samples/$asset');
+        final f = File(p.join(tmp.path, 'src_$asset'))
+          ..writeAsBytesSync(bytes.buffer.asUint8List());
+        return f.path;
+      }
+
+      final monet = await sample('monet.jpg');
+      // Everything ImageIO can write that the importer accepts.
+      const encodings = {
+        'png': 'public.png',
+        'gif': 'com.compuserve.gif',
+        'tiff': 'public.tiff',
+        'jp2': 'public.jpeg-2000',
+        'heic': 'public.heic',
+        'avif': 'public.avif',
+        'bmp': 'com.microsoft.bmp',
+        'psd': 'com.adobe.photoshop-image',
+        'tga': 'com.truevision.tga-image',
+        'exr': 'com.ilm.openexr-image',
+      };
+      var i = 0;
+      for (final MapEntry(key: ext, value: uti) in encodings.entries) {
+        final dst = p.join(root.path, 'level${i++ % 3}', 'deep', 'monet.$ext');
+        Directory(p.dirname(dst)).createSync(recursive: true);
+        expect(
+          await MacWindow.debugEncode(monet, dst, uti),
+          isTrue,
+          reason: ext,
+        );
+      }
+      // A PNG with no extension and one wearing a .jpg name.
+      expect(
+        await MacWindow.debugEncode(
+          await sample('scream.jpg'),
+          p.join(root.path, 'untitled'),
+          'public.png',
+        ),
+        isTrue,
+      );
+      expect(
+        await MacWindow.debugEncode(
+          await sample('chess.jpg'),
+          p.join(root.path, 'mislabelled.jpg'),
+          'public.png',
+        ),
+        isTrue,
+      );
+      File(p.join(root.path, 'readme.md')).writeAsStringSync('# not an image');
+      File(p.join(root.path, 'clip.mov')).writeAsBytesSync(List.filled(64, 7));
+
+      final job = ImportJob(state, 'folder');
+      try {
+        await job.scanPaths([root.path]);
+        expect(job.candidates.length, encodings.length + 2);
+        expect(job.skippedOther, 2);
+
+        await job.run();
+        final report = [
+          for (final r in job.results)
+            '${r.name}: ${r.outcome.name} ${r.message ?? ''}',
+        ].join('\n');
+        // ignore: avoid_print
+        print(report);
+        expect(
+          job.count(ImportOutcome.imported),
+          encodings.length + 2,
+          reason: report,
+        );
+
+        final imported = state.artworks
+            .where((a) => a.importBatchId == job.batchId)
+            .toList();
+        for (final a in imported) {
+          final read = File(state.absolutePathFor(a.read)!);
+          expect(read.existsSync(), isTrue, reason: a.originalFilename);
+          expect(
+            a.read.aspect,
+            closeTo(a.assets[AssetVariant.original]!.aspect, 0.01),
+            reason: a.originalFilename,
+          );
+        }
+        final untitled = imported.firstWhere(
+          (a) => a.originalFilename == 'untitled',
+        );
+        expect(
+          untitled.assets[AssetVariant.original]!.path,
+          endsWith('original.png'),
+        );
+        final tga = imported.firstWhere(
+          (a) => a.originalFilename == 'monet.tga',
+        );
+        expect(
+          tga.assets[AssetVariant.original]!.path,
+          endsWith('original.tga'),
+        );
+      } finally {
+        for (final a
+            in state.artworks
+                .where((a) => a.importBatchId == job.batchId)
+                .toList()) {
+          await state.removeImported(a.id);
+        }
+        if (root.existsSync()) root.deleteSync(recursive: true);
+      }
+      expect(state.artworks.length, before);
     });
   });
 }

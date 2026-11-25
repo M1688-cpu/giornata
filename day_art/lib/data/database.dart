@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'focus.dart';
+import 'import_name.dart';
 import 'models.dart';
 
 class DayArtDatabase {
@@ -22,7 +23,8 @@ class DayArtDatabase {
   final Database db;
 
   /// 2: artwork_focus (intro plan §1.2, §10).
-  static const _version = 2;
+  /// 3: imported titles `艺术家《作品名》` split into artist / title / year.
+  static const _version = 3;
 
   /// Subject data per artwork (intro plan §10). Derived content: rebuilt
   /// from the image when missing; `manual` rows are user data.
@@ -46,6 +48,7 @@ class DayArtDatabase {
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onUpgrade: (db, from, to) async {
         if (from < 2) await db.execute(_focusTable);
+        if (from < 3) await splitImportNames(db);
       },
       onCreate: (db, _) async {
         final b = db.batch();
@@ -147,6 +150,7 @@ class DayArtDatabase {
       await tx.insert('artworks', {
         'id': a.id,
         'source_kind': a.sourceKind.db,
+        'source_institution': a.sourceInstitution,
         'title_zh': a.title,
         'title_en': a.titleEn,
         'artist': a.artist,
@@ -187,6 +191,39 @@ class DayArtDatabase {
       await text('summary', a.summary);
       await text('source_note', a.sourceNote);
     });
+  }
+
+  /// Splits `艺术家《作品名》` titles of imported works whose title is
+  /// still the bare file name and whose artist is empty (user edits kept).
+  @visibleForTesting
+  static Future<int> splitImportNames(DatabaseExecutor db) async {
+    final rows = await db.query(
+      'artworks',
+      columns: ['id', 'title_zh', 'artist', 'year_display', 'original_filename'],
+      where: "source_kind = 'user_import' AND (artist IS NULL OR artist = '')",
+    );
+    var n = 0;
+    for (final r in rows) {
+      final filename = r['original_filename'] as String?;
+      if (filename == null) continue;
+      final base = p.basenameWithoutExtension(filename);
+      if (r['title_zh'] != base) continue;
+      final f = parseImportName(base);
+      if (f.artist == null) continue;
+      final year = r['year_display'] as String?;
+      await db.update(
+        'artworks',
+        {
+          'title_zh': f.title,
+          'artist': f.artist,
+          if ((year == null || year.isEmpty) && f.year != null) 'year_display': f.year,
+        },
+        where: 'id = ?',
+        whereArgs: [r['id']],
+      );
+      n++;
+    }
+    return n;
   }
 
   Future<void> updateArtworkFacts(
@@ -247,6 +284,7 @@ class DayArtDatabase {
       year: r['year_display'] as String?,
       medium: r['medium'] as String?,
       collection: r['collection'] as String?,
+      sourceInstitution: r['source_institution'] as String?,
       tags: (jsonDecode(r['tags'] as String) as List).cast<String>(),
       tip: body('tip'),
       tipStatus: (texts['tip']?['status'] as String?) ?? 'draft',
@@ -275,6 +313,73 @@ class DayArtDatabase {
     );
     await tx.delete('artworks', where: 'id = ?', whereArgs: [id]); // cascades
   });
+
+  // ---- content packs (pack_service.dart) --------------------------------
+
+  /// The artwork that owns an asset with this SHA-256 (any variant).
+  Future<String?> artworkIdForSha(String sha) async {
+    final r = await db.query(
+      'assets',
+      columns: ['artwork_id'],
+      where: 'sha256 = ?',
+      whereArgs: [sha],
+      limit: 1,
+    );
+    return r.isEmpty ? null : r.first['artwork_id'] as String;
+  }
+
+  /// Row facts the pack update decides on: kind, title, artist, edits.
+  Future<Map<String, Object?>?> artworkRow(String id) async {
+    final r = await db.query(
+      'artworks',
+      columns: ['source_kind', 'title_zh', 'artist', 'year_display', 'original_filename', 'tags'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return r.isEmpty ? null : r.first;
+  }
+
+  /// Variants already stored for an artwork.
+  Future<Set<AssetVariant>> variantsOf(String id) async => {
+    for (final r in await db.query(
+      'assets',
+      columns: ['variant'],
+      where: 'artwork_id = ?',
+      whereArgs: [id],
+    ))
+      AssetVariant.values.byName(r['variant'] as String),
+  };
+
+  /// Updates an artwork's content columns in place (UPDATE, never REPLACE:
+  /// a replace would cascade-delete its assets and subject data). Image
+  /// licences are filled where still empty.
+  Future<void> updatePackFacts(
+    String id,
+    Map<String, Object?> columns, {
+    String? license,
+  }) => db.transaction((tx) async {
+    await tx.update('artworks', columns, where: 'id = ?', whereArgs: [id]);
+    if (license != null) {
+      await tx.update(
+        'assets',
+        {'license': license},
+        where: 'artwork_id = ? AND license IS NULL',
+        whereArgs: [id],
+      );
+    }
+  });
+
+  Future<void> upsertAsset(String artworkId, ArtAsset a) => db.insert('assets', {
+    'artwork_id': artworkId,
+    'variant': a.variant.name,
+    'rel_path': a.path,
+    'width': a.width,
+    'height': a.height,
+    'bytes': a.bytes,
+    'sha256': a.sha256,
+    'license': a.license,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 
   Future<bool> hasSha(String sha) async {
     final r = await db.query(

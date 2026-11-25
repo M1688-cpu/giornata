@@ -55,6 +55,7 @@ class Artwork {
     this.year,
     this.medium,
     this.collection,
+    this.sourceInstitution,
     this.tags = const [],
     this.tip,
     this.tipStatus = 'draft',
@@ -76,6 +77,11 @@ class Artwork {
   final String? year;
   final String? medium;
   final String? collection;
+
+  /// Where the image comes from (content packs): a museum or Wikimedia Commons.
+  final String? sourceInstitution;
+
+  /// Free tags plus pack categories as `<facet>:<key>` (categories.dart).
   final List<String> tags;
 
   /// Viewing tip (观画提示) and its editorial status.
@@ -108,6 +114,7 @@ class Artwork {
     year: year ?? this.year,
     medium: medium,
     collection: collection,
+    sourceInstitution: sourceInstitution,
     tags: tags,
     tip: tip,
     tipStatus: tipStatus,

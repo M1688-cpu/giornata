@@ -2,6 +2,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/categories.dart';
 import '../data/models.dart';
 import '../theme/tokens.dart';
 import 'icons.dart';
@@ -71,6 +72,12 @@ class _InfoContent extends StatelessWidget {
                   row('年代', art.year, mono: true),
                   if (!art.isUserImport) row('媒材', art.medium),
                   if (!art.isUserImport) row('馆藏', art.collection),
+                  for (final f in const [Facet.movement, Facet.genre, Facet.composition])
+                    if (facetValues(art, f) case final v when v.isNotEmpty)
+                      row(
+                        f == Facet.composition ? '构图' : f.label,
+                        [for (final k in v) f.nameOf(k)].join(' · ') + (f == Facet.composition ? '（草稿）' : ''),
+                      ),
                   if (art.isUserImport) row('文件', art.originalFilename, faint: true),
                   row('作品 ID', art.id, mono: true),
                 ]),

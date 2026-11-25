@@ -86,9 +86,9 @@ void main() {
     await pumpScoped(tester, s, SettingsPage(onReplayIntro: () {}), size: const Size(1032, 2000));
     expect(find.byType(Switch), findsNothing);
     expect(find.byType(DaySwitch), findsOneWidget);
-    // 开场 segments, frequency pop-up, 重播开场, 启动动画, 选择图片…
-    expect(find.byType(NativeGlass), findsNWidgets(5));
-    for (final label in ['重播开场', '启动动画', '选择图片…']) {
+    // 开场 segments, frequency pop-up, 重播开场, 启动动画, 选择图片…, 高清原图
+    expect(find.byType(NativeGlass), findsNWidgets(6));
+    for (final label in ['重播开场', '启动动画', '选择图片…', '高清原图 · 约 2 GB']) {
       expect(find.ancestor(of: find.text(label), matching: find.byType(NativeGlass)), findsOneWidget, reason: label);
     }
     // The primary button keeps its solid fill.

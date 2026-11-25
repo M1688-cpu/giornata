@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/app_state.dart';
 import '../data/import_service.dart';
 import '../data/models.dart';
+import '../data/pack_service.dart';
 import '../data/rotation.dart';
 import '../platform/mac_window.dart';
 import '../theme/tokens.dart';
@@ -285,6 +286,125 @@ class _Results extends StatelessWidget {
   }
 }
 
+// ---- Content packs (settings › 作品包) -------------------------------------
+
+/// 名画 500 幅: download the 标准版 or 高清原图 from the catalog, or install
+/// a pack file. Works already in the gallery (e.g. imported from the same
+/// folder) are matched by checksum and updated in place.
+class _PackCard extends StatefulWidget {
+  const _PackCard();
+
+  static const pack = 'masterpieces-500';
+
+  @override
+  State<_PackCard> createState() => _PackCardState();
+}
+
+class _PackCardState extends State<_PackCard> {
+  PackStatus? _status;
+  int _seen = -1;
+
+  Future<void> _refresh(AppState s) async {
+    final st = await PackStatus.load(s, _PackCard.pack);
+    if (mounted) setState(() => _status = st);
+  }
+
+  Future<void> _download(String kind) async {
+    final s = AppScope.read(context);
+    if (PackJob.current.value?.busy == true) return;
+    await PackJob(s).installFromCatalog(kind);
+    if (mounted) await _refresh(s);
+  }
+
+  Future<void> _fromFile() async {
+    final s = AppScope.read(context);
+    if (PackJob.current.value?.busy == true) return;
+    final f = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: '作品包', extensions: ['tar'], uniformTypeIdentifiers: ['public.tar-archive']),
+    ], confirmButtonText: '安装');
+    if (f == null || !mounted) return;
+    await PackJob(s).installFromFile(f.path);
+    if (mounted) await _refresh(s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    // Re-count when the library changes (an import, another install).
+    if (_seen != s.artworks.length) {
+      _seen = s.artworks.length;
+      _refresh(s);
+    }
+    return ValueListenableBuilder(
+      valueListenable: PackJob.current,
+      builder: (context, job, _) {
+        final busy = job?.busy == true;
+        final st = _status;
+        final note = st == null
+            ? '公有领域 · 按画家、流派、题材、构图分类'
+            : '已有 ${st.present} / ${st.total} 幅 · 原图 ${st.withOriginal} 幅';
+        return _Rows(children: [
+          _Row(
+            title: '名画 500 幅',
+            note: note,
+            trailing: Wrap(spacing: 8, children: [
+              DayButton(
+                label: st != null && st.present == st.total ? '检查更新' : '下载 · 约 950 MB',
+                onPressed: busy ? null : () => _download('standard'),
+              ),
+              DayButton(
+                label: '高清原图 · 约 2 GB',
+                glass: true,
+                onPressed: busy || (st != null && st.withOriginal == st.total) ? null : () => _download('hd'),
+              ),
+            ]),
+            below: job == null ? null : ListenableBuilder(listenable: job, builder: (context, _) => _PackJobView(job: job)),
+          ),
+          _Row(
+            title: '从文件安装',
+            note: '离线安装已下载的 .tar 作品包',
+            trailing: DayButton(label: '选择作品包…', quiet: true, onPressed: busy ? null : _fromFile),
+          ),
+          const _Row(title: '分类来源', note: '流派题材取自维基数据 · 构图为编辑草稿'),
+        ]);
+      },
+    );
+  }
+}
+
+class _PackJobView extends StatelessWidget {
+  const _PackJobView({required this.job});
+  final PackJob job;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DayArtColors.of(context);
+    final small = TextStyle(fontSize: 13, height: 20 / 13, color: c.t2);
+    if (!job.busy) {
+      return Text(job.message ?? '', style: small.copyWith(color: job.phase == PackPhase.failed ? c.accentInk : c.t1));
+    }
+    final label = switch (job.phase) {
+      PackPhase.downloading => '下载中  ${formatBytes(job.done)} / ${formatBytes(job.total)}',
+      PackPhase.verifying => '正在校验下载…',
+      PackPhase.extracting => '解包并校验  ${job.done} / ${job.total}',
+      PackPhase.installing => '加入画廊  ${job.done} / ${job.total}',
+      _ => job.message ?? '准备中…',
+    };
+    final value = job.total > 0 && job.phase != PackPhase.verifying ? job.done / job.total : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      ClipPath(
+        clipper: ShapeBorderClipper(shape: DayArtShapes.control()),
+        child: LinearProgressIndicator(value: value, minHeight: 4, color: c.accent, backgroundColor: c.s2),
+      ),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: DayArtType.monoStyle(12, c.t3))),
+        DayButton(label: job.cancelling ? '正在取消…' : '取消', quiet: true, onPressed: job.cancelling ? null : job.cancel),
+      ]),
+    ]);
+  }
+}
+
 // ---- Settings ------------------------------------------------------------
 
 /// Cards the menu commands scroll to: ⌘, → 每日一画, ⇧⌘I → 导入作品.
@@ -364,6 +484,7 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
     final s = AppScope.of(context);
     final c = DayArtColors.of(context);
     final imports = s.artworks.where((a) => a.isUserImport).length;
+    final packed = s.artworks.where((a) => a.sourceKind == SourceKind.officialPack).length;
     final job = this.job;
 
     return _PageFrame(title: '设置', children: [
@@ -424,12 +545,14 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
           const _Row(title: '备份', note: '收藏、笔记与历史', trailing: _Soon()),
         ]),
       ),
+      const _Group(title: '作品包', child: _PackCard()),
       _Group(
         title: '存储',
         child: _Rows(children: [
           _Row(
             title: '本机内容',
-            note: '内置 ${s.artworks.length - imports} 幅 · 导入 $imports 幅',
+            note: '内置 ${s.artworks.length - imports - packed} 幅'
+                '${packed > 0 ? ' · 名画 $packed 幅' : ''} · 导入 $imports 幅',
             trailing: Text(_bytes == null ? '计算中…' : formatBytes(_bytes!), style: DayArtType.monoStyle(12, c.t2)),
           ),
           _Row(
@@ -439,7 +562,6 @@ class _SettingsPageState extends State<SettingsPage> with _ImportJobs {
               child: SelectableText(abbreviateHome(s.dataDir), style: DayArtType.monoStyle(11, c.t3)),
             ),
           ),
-          const _Row(title: '官方样本库', note: '断点续传 · 逐个校验', trailing: _Soon()),
           const _Row(title: 'AI 整理', note: '自备服务 · 起草题名与介绍', trailing: _Soon()),
         ]),
       ),
