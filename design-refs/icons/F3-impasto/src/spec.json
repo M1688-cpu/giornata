@@ -1,9 +1,0 @@
-{"bundle": "Giornata", "bg": "#EFE8DC", "bg_dark": "#1A1714",
- "groups": [
-  {"name": "paint", "specular": true, "shadow": "layer-color", "shadow_opacity": 0.55,
-   "layers": [{"file": "layer-ridges-light.svg", "name": "ridges-light", "glass": false, "dark": "#EC7A52", "tinted": "#FFFFFF"},
-              {"file": "layer-ridges-dark.svg", "name": "ridges-dark", "glass": false, "dark": "#C24E30", "tinted": "#7A7A7A"},
-              {"file": "layer-paint.svg", "name": "paint", "dark": "#E2603C", "tinted": "#B5B5B5"}]},
-  {"name": "canvas", "specular": false, "shadow": "none", "shadow_opacity": 0,
-   "layers": [{"file": "layer-weave.svg", "name": "weave", "glass": false, "dark": "#26221D", "tinted": "#6A6A6A", "opacity": 0.55}]}
- ]}

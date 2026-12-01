@@ -1,9 +1,0 @@
-{"bundle": "Giornata", "bg": "#121624", "bg_dark": "#07080D",
- "groups": [
-  {"name": "painting", "specular": true, "shadow": "neutral", "shadow_opacity": 0.6,
-   "layers": [{"file": "layer-frame.svg", "name": "gold-frame", "tinted": "#FFFFFF"},
-              {"file": "layer-canvas.svg", "name": "canvas", "tinted": "#A8A8A8"}]},
-  {"name": "light", "specular": false, "shadow": "none", "shadow_opacity": 0,
-   "layers": [{"file": "layer-cone.svg", "name": "spotlight", "glass": false},
-              {"file": "layer-pool.svg", "name": "pool", "glass": false}]}
- ]}

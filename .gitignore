@@ -1,8 +1,7 @@
+.build/
+.swiftpm/
+Support/*.app
+Support/*.dmg
+dist/
+dmg-staging/
 .DS_Store
-.claude/
-*.ipa
-
-# masterpieces-500: images and API caches are large and rebuildable; tools, manifests and README stay tracked
-masterpieces-500/import/
-masterpieces-500/cache/
-masterpieces-500/dist/

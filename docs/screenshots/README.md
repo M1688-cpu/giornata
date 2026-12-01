@@ -1,43 +1,36 @@
-# README 截图和动图
+# README screenshots and GIFs
 
-这里的十张图现在都是占位图，上面写着该放什么。截好以后用同名文件覆盖，两份 README（中文和英文）会一起更新，不用改链接。
+All ten images here are placeholders that say what belongs in them. Save the real image under the same name and both READMEs (English and Chinese) pick it up without any link changes.
 
-| 文件 | 尺寸 | 放什么 | 走查截图里对应的一张 |
-| --- | --- | --- | --- |
-| `hero.png` | 1600 × 1000 | 今日一画，整幅画铺满展墙，右侧介绍栏展开 | `03b_info_expanded` |
-| `intro.gif` | 1200 × 750 | 启动开场：画作满窗，题名落在空处，按空格进入 | 无，需要录屏 |
-| `gallery.png` | 1600 × 1000 | 画廊，顶部打开一个筛选 | `06_gallery` |
-| `viewer.gif` | 1200 × 750 | 在画廊点开一幅画，放大到赏画位置，再 ⌘= 放大细节 | 无，需要录屏（静帧见 `07_opened`、`08_zoomed`） |
-| `history.png` | 1600 × 1000 | 足迹页或日历弹窗 | `06b_history_daily` 或 `09_calendar` |
-| `settings.png` | 1600 × 1000 | 设置页，露出外观和作品包 | `10b_settings_card` |
-| `theme-linen.png` | 1200 × 750 | 亚麻主题的今日一画 | `03_today` |
-| `theme-night.png` | 1200 × 750 | 夜展主题的今日一画 | `13_today_night` |
-| `theme-starry.png` | 1200 × 750 | 星月夜主题的今日一画 | `t_starry_today` |
-| `theme-jiangshan.png` | 1200 × 750 | 青绿主题的今日一画 | `t_jiangshan_today` |
+| File | Size | What to show |
+| --- | --- | --- |
+| `hero.gif` | 1200 × 750 | Side layout, count 3. Open three windows one after another: each new one takes the main tile and the others move right. End with a fourth window stacking. |
+| `layout-side.png` | 1200 × 750 | Side layout with three windows |
+| `layout-grid.png` | 1200 × 750 | Grid layout with four windows (2 × 2) |
+| `layout-columns.png` | 1200 × 750 | Columns layout with three windows |
+| `layout-rows.png` | 1200 × 750 | Rows layout with three windows |
+| `stacking.gif` | 1200 × 750 | A full screen gets one more window and it stacks on the focused tile. Hover the bubbles above the tile so they open into the icon strip, click another icon, move away. |
+| `drag.gif` | 1200 × 750 | Drag a window by its title bar over another tile, pause so the highlight shows, let go. Then drag one onto empty desktop so it snaps back. |
+| `keyboard.gif` | 1200 × 750 | ⌃⌥← / ⌃⌥→ to swap, ⌃⌥↩ to make main, then ⌃⌥1 to ⌃⌥4 through the layouts. A key overlay such as KeyCastr helps. |
+| `panel.png` | 1200 × 750 | The menu bar panel open over the desktop, ideally with one tile showing "2 stacked" |
+| `settings.png` | 1600 × 1000 | The Settings window on the Layout or Keyboard tab |
 
-尺寸是建议值，保持 16:10 就行。README 里用 `width` 控制显示宽度，传 2 倍图也可以，只是仓库会大一些。
+The sizes are suggestions; keeping 16:10 is what matters. The READMEs set the display width with `width`, so 2× images work too, at the cost of a bigger repository.
 
-## 用走查脚本批量截图
+Use plain apps with recognizable windows (Finder, Notes, Safari, TextEdit) and turn off other window managers such as Loop while recording, or they will catch the ⌃⌥ keys.
 
-```sh
-cd day_art
-./tool/tour.sh build/tour
-```
+## Recording a GIF
 
-脚本会启动一个测试用的 Giornata 窗口，逐页操作并截图到 `build/tour/`，结束后恢复原来的设置和数据。第一次运行要给终端开「屏幕录制」权限；跑的时候别碰键盘和鼠标。想让测试窗口开在屏幕右半边，可以加 `TOUR_FRAME="1280 610 1280 800"`（AppKit 坐标）。
-
-## 录动图
-
-用 ⇧⌘5 录一段屏幕（`.mov`），然后用 ffmpeg 转成 GIF：
+Record the screen with ⇧⌘5 (`.mov`), then convert it with ffmpeg:
 
 ```sh
-ffmpeg -i intro.mov -vf "fps=15,scale=1200:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" intro.gif
+ffmpeg -i hero.mov -vf "fps=15,scale=1200:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" hero.gif
 ```
 
-GIF 最好控制在 10 MB 以内，太大的话 GitHub 页面加载会很慢。可以降到 `fps=12`，或者把宽度改成 960。
+Try to keep each GIF under 10 MB, or the GitHub page loads slowly. Drop to `fps=12` or a width of 960 if a file is too big.
 
-不想用 GIF 的话，也可以在 GitHub 网页上编辑 README，把 `.mp4` 直接拖进编辑框，GitHub 会生成一个 `user-attachments` 视频链接，用它替换对应的 `<img>` 那一行。
+If you'd rather use video, edit the README on GitHub, drag the `.mp4` into the editor, and replace the matching `<img>` line with the `user-attachments` link GitHub inserts.
 
-## 占位图怎么来的
+## Where the placeholders came from
 
-占位图用浏览器渲染一个 HTML 模板生成，底色和朱砂色取自封面。全部换成真图以后，这一节可以删掉。
+A small AppKit script drew them. Once every image is real, this section can go.
