@@ -12,8 +12,8 @@ enum TextKey: String {
     // 通用
     case appName, settings, settingsTitle, quit, retile, on, off, cancel
     // 面板
-    case tilingOn, tilingOff, tilingCount, tilingPaused, stageManagerOn
-    case needsAccessibility, grantAccess, screenWindows, windowCount, noWindows, stacked
+    case tilingOn, tilingOff, tilingCount, tilingCountOne, tilingPaused, stageManagerOn
+    case needsAccessibility, grantAccess, screenWindows, screenWindowsOne, windowCount, noWindows, stacked
     case layoutGrid, layoutColumns, layoutRows, layoutSide
     case layoutGridHelp, layoutColumnsHelp, layoutRowsHelp, layoutSideHelp
     // 设置页
@@ -66,11 +66,13 @@ final class L10n: ObservableObject {
         .tilingOn: [.zh: "自动平铺", .en: "Auto Tiling"],
         .tilingOff: [.zh: "自动平铺已关闭", .en: "Auto tiling is off"],
         .tilingCount: [.zh: "正在排列 %d 个窗口", .en: "Arranging %d windows"],
+        .tilingCountOne: [.zh: "正在排列 1 个窗口", .en: "Arranging 1 window"],
         .tilingPaused: [.zh: "已暂停", .en: "Paused"],
         .stageManagerOn: [.zh: "台前调度开启时暂停排列", .en: "Paused while Stage Manager is on"],
         .needsAccessibility: [.zh: "需要辅助功能权限才能移动窗口", .en: "Accessibility access is needed to move windows"],
         .grantAccess: [.zh: "授予权限…", .en: "Grant Access…"],
         .screenWindows: [.zh: "%d 个窗口", .en: "%d windows"],
+        .screenWindowsOne: [.zh: "1 个窗口", .en: "1 window"],
         .windowCount: [.zh: "窗口数", .en: "Windows"],
         .noWindows: [.zh: "这块屏幕上还没有窗口", .en: "No windows on this screen yet"],
         .stacked: [.zh: "叠放 %d", .en: "%d stacked"],

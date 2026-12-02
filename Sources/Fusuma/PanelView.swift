@@ -128,7 +128,8 @@ struct PanelView: View {
         if !settings.tilingEnabled { return l10n.t(.tilingOff) }
         if tiling.isStageManagerOn { return l10n.t(.stageManagerOn) }
         if !tiling.isRunning { return l10n.t(.tilingPaused) }
-        return l10n.t(.tilingCount, tiling.snapshots.reduce(0) { $0 + $1.windowCount })
+        let count = tiling.snapshots.reduce(0) { $0 + $1.windowCount }
+        return count == 1 ? l10n.t(.tilingCountOne) : l10n.t(.tilingCount, count)
     }
 
     private var bottomToolbar: some View {
@@ -159,7 +160,7 @@ private struct ScreenTile: View {
                     .font(.system(size: BubbleMetrics.fontBody, weight: .semibold))
                     .lineLimit(1)
                 Spacer()
-                Text(l10n.t(.screenWindows, snapshot.windowCount))
+                Text(snapshot.windowCount == 1 ? l10n.t(.screenWindowsOne) : l10n.t(.screenWindows, snapshot.windowCount))
                     .font(.system(size: BubbleMetrics.fontCaption))
                     .foregroundStyle(.secondary)
             }
