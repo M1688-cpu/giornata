@@ -74,12 +74,6 @@ Some apps won't shrink below a certain size. Giornata remembers each app's minim
 
 Drag a tiled window over another tile and that tile lights up. Let go and the window lands on top of the tile's stack. Only the window you dragged moves; if its old tile is now empty, a window from that tile's stack takes its place. Drop it somewhere that isn't a tile and it snaps back. Dropping onto a tile on another screen works the same way.
 
-### Keyboard
-
-<p align="center"><img src="docs/screenshots/keyboard.gif" width="820" alt="Swapping tiles with arrow keys and changing layouts from the keyboard"></p>
-
-Every default shortcut starts with ⌃⌥. The arrow keys swap the focused window's tile with its neighbor, Return makes it the main window, and F takes it out of the layout and centers it on the screen, or puts it back. You can rebind or turn off any shortcut in Settings → Keyboard. The full list is [below](#keyboard-shortcuts).
-
 ### Menu bar panel
 
 <p align="center"><img src="docs/screenshots/panel.png" width="820" alt="The menu bar panel with one screen and a stacked tile"></p>
@@ -87,15 +81,6 @@ Every default shortcut starts with ⌃⌥. The arrow keys swap the focused windo
 The menu bar icon opens a glass panel. At the top are the auto tiling switch and a status line. Below that, each screen has a section with the four layouts, a window count stepper and its tiles, including how many windows each stack holds. The layout thumbnails come from the same code that places the windows, so they match what you get. Settings, Rearrange Now and Quit are along the bottom.
 
 On macOS 26 and later the panel and the grip use Liquid Glass. On macOS 14 and 15 they fall back to the system material.
-
-### Settings
-
-<p align="center"><img src="docs/screenshots/settings.png" width="820" alt="The Settings window"></p>
-
-- General: language (English or Simplified Chinese), launch at login, the auto tiling switch, and whether Accessibility access is granted.
-- Layout: the gap between windows (0 to 24 pt, default 8) and how much of the screen the main window takes (50% or 60%). This tab also sets the layout and window count for screens Giornata hasn't seen before.
-- Keyboard: record a new shortcut, or press Delete to turn one off.
-- Floating Apps: apps whose windows are never tiled. ⌃⌥F floats a single window without adding its app here.
 
 ## Keyboard shortcuts
 
@@ -106,6 +91,8 @@ On macOS 26 and later the panel and the grip use Liquid Glass. On macOS 14 and 1
 | ⌃⌥3 | Rows layout | ⌃⌥← → ↑ ↓ | Swap with the neighboring tile |
 | ⌃⌥4 | Side layout | ⌃⌥F | Float the focused window, or tile it again |
 | ⌃⌥R | Rearrange now | ⌃⌥T | Turn auto tiling on or off |
+
+You can rebind or turn off any shortcut in Settings → Keyboard.
 
 Loop and some other window tools also use ⌃⌥ with the arrow keys. When two apps register the same keys, Giornata doesn't receive them, so change the shortcut in one of the two.
 
