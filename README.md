@@ -76,7 +76,11 @@ Drag a tiled window over another tile and that tile lights up. Let go and the wi
 
 ### Menu bar panel
 
-<p align="center"><img src="docs/screenshots/panel.png" width="820" alt="The menu bar panel with one screen and a stacked tile"></p>
+<p align="center">
+  <img src="docs/screenshots/panel-dark.png" width="381" alt="The menu bar panel in dark mode, with a section for each of two screens">
+  &nbsp;
+  <img src="docs/screenshots/panel-light.png" width="381" alt="The same panel in light mode">
+</p>
 
 The menu bar icon opens a glass panel. At the top are the auto tiling switch and a status line. Below that, each screen has a section with the four layouts, a window count stepper and its tiles, including how many windows each stack holds. The layout thumbnails come from the same code that places the windows, so they match what you get. Settings, Rearrange Now and Quit are along the bottom.
 

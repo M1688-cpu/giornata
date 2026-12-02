@@ -76,7 +76,11 @@
 
 ### 菜单栏面板
 
-<p align="center"><img src="docs/screenshots/panel.png" width="820" alt="菜单栏面板，一块屏幕上有一格叠了窗口"></p>
+<p align="center">
+  <img src="docs/screenshots/panel-dark.png" width="381" alt="深色模式下的菜单栏面板，两块屏幕各占一栏">
+  &nbsp;
+  <img src="docs/screenshots/panel-light.png" width="381" alt="浅色模式下的同一块面板">
+</p>
 
 点菜单栏图标会打开一块玻璃面板。最上面是自动平铺开关和一行状态。下面每块屏幕一栏：四种布局、窗口数加减，以及这块屏幕上的格子，叠放的格子会标出叠了几个窗口。布局缩略图和实际排窗口用的是同一段代码，所以看到的就是排出来的样子。最下面是设置、立即重新排列和退出。
 
